@@ -267,6 +267,7 @@ public class MUSHServer
         Functions.NullEqZeroProvider = () => Config.NullEqZero;
         Evaluator = new ExpressionEvaluator(Functions.Dispatch, Functions.Database);
         Functions.Evaluator = Evaluator;
+        Database.ExitAliasEvaluator = Evaluator;
 
         AsyncFunctions.Initialize(Queue);
         CronFunctions.Initialize(Cron);

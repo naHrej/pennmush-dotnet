@@ -231,7 +231,7 @@ public static class DbFunctions
 
     private static string ShortName(MUSHObject obj)
     {
-        if (obj.Type != ObjectType.Exit)
+        if (obj.Type != ObjectType.Exit && obj.Type != ObjectType.Room && obj.Type != ObjectType.Thing)
             return obj.Name;
         int semi = obj.Name.IndexOf(';');
         return semi >= 0 ? obj.Name.Substring(0, semi) : obj.Name;
