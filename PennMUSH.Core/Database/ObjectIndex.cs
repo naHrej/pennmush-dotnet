@@ -175,13 +175,6 @@ public sealed class ObjectIndex
                 if (!map.ContainsKey(part))
                     map[part] = exit.Id.Value;
             }
-
-            string? aliasAttr = exit.GetAttribute("ALIAS")?.Value;
-            foreach (string part in SplitAliases(aliasAttr))
-            {
-                if (!map.ContainsKey(part))
-                    map[part] = exit.Id.Value;
-            }
         }
 
         if (map.Count == 0)

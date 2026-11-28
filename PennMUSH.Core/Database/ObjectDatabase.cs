@@ -1,7 +1,9 @@
 namespace PennMUSH.Core.Database;
 
 using System.Collections.Generic;
+using System.Linq;
 using PennMUSH.Core.Entities;
+using PennMUSH.Core.MUSHcode;
 using PennMUSH.Core.Types;
 
 public class ObjectDatabase
@@ -9,6 +11,13 @@ public class ObjectDatabase
     private readonly List<MUSHObject?> _objects = new();
     private readonly HashSet<Dbref> _connected = new();
     private readonly ObjectIndex _index = new();
+    private bool _resolvingExitAlias;
+
+    /// <summary>
+    /// Evaluates an exit's ALIAS attribute when someone types that exit's name.
+    /// The exit is both the executor and the enactor, so the softcode runs with the exit's permissions.
+    /// </summary>
+    public ExpressionEvaluator? ExitAliasEvaluator { get; set; }
 
     public ChangeTracker Changes { get; } = new();
 
@@ -350,8 +359,53 @@ public class ObjectDatabase
         if (string.IsNullOrWhiteSpace(nameOrAlias)) return null;
         string search = nameOrAlias.Trim();
 
-        return _index.FindExit(roomRef, search, GetById);
+        var named = _index.FindExit(roomRef, search, GetById);
+        if (named != null)
+            return named;
+        return MatchParsedExitAlias(roomRef, search);
     }
+
+    private MUSHObject? MatchParsedExitAlias(Dbref roomRef, string search)
+    {
+        if (_resolvingExitAlias)
+            return null;
+
+        _resolvingExitAlias = true;
+        try
+        {
+            foreach (var exit in GetExits(roomRef))
+            {
+                foreach (string part in SplitNamePieces(ParsedExitAlias(exit, roomRef)))
+                {
+                    if (part.Equals(search, StringComparison.OrdinalIgnoreCase))
+                        return exit;
+                }
+            }
+        }
+        finally
+        {
+            _resolvingExitAlias = false;
+        }
+        return null;
+    }
+
+    private string ParsedExitAlias(MUSHObject exit, Dbref roomRef)
+    {
+        string raw = exit.GetAttribute("ALIAS")?.Value ?? string.Empty;
+        if (raw.Length == 0 || ExitAliasEvaluator == null)
+            return raw;
+
+        var context = new EvaluationContext(exit.Id, exit.Id, exit.Id, roomRef)
+        {
+            NoSideFX = true
+        };
+        return ExitAliasEvaluator.Evaluate(raw, context);
+    }
+
+    private static IEnumerable<string> SplitNamePieces(string? text)
+        => string.IsNullOrWhiteSpace(text)
+            ? Array.Empty<string>()
+            : text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public MUSHObject? FindInContents(Dbref containerRef, string nameOrDbref)
     {
@@ -367,6 +421,17 @@ public class ObjectDatabase
         foreach (var item in GetContents(containerRef))
         {
             if (item.Name.Equals(search, StringComparison.OrdinalIgnoreCase))
+                return item;
+        }
+
+        foreach (var item in GetContents(containerRef))
+        {
+            if (item.Type != ObjectType.Thing)
+                continue;
+            if (SplitNamePieces(item.Name).Any(part => part.Equals(search, StringComparison.OrdinalIgnoreCase)))
+                return item;
+            string alias = item.GetAttribute("ALIAS")?.Value ?? string.Empty;
+            if (SplitNamePieces(alias).Any(part => part.Equals(search, StringComparison.OrdinalIgnoreCase)))
                 return item;
         }
 
