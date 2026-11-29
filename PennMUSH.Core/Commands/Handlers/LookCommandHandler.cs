@@ -20,12 +20,16 @@ public enum LookKind
 public class LookCommandHandler : ICommandHandler
 {
     private readonly ExpressionEvaluator? _evaluator;
+    private readonly Func<Dbref, bool>? _receivesHtml;
+    private List<string>? _htmlParts;
+    private string? _htmlClass;
 
     public string Name => "look";
 
-    public LookCommandHandler(ExpressionEvaluator? evaluator = null)
+    public LookCommandHandler(ExpressionEvaluator? evaluator = null, Func<Dbref, bool>? receivesHtml = null)
     {
         _evaluator = evaluator;
+        _receivesHtml = receivesHtml;
     }
 
     public bool Execute(CommandContext context, ObjectDatabase db)
@@ -86,6 +90,7 @@ public class LookCommandHandler : ICommandHandler
 
     private void ShowPlace(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject place, LookKind kind)
     {
+        BeginHtmlLook(db, viewer, place);
         bool describe = kind == LookKind.Explicit || !viewer.HasFlag("TERSE");
         Tell(context, viewer.Id, NameForLook(db, viewer, place));
 
@@ -138,16 +143,54 @@ public class LookCommandHandler : ICommandHandler
         ShowVisible(context, db, viewer, place, "Contents:", contents: true, formatName: "CONFORMAT");
         if (place.Type == ObjectType.Room)
             ShowVisible(context, db, viewer, place, "Obvious exits:", contents: false, formatName: "EXITFORMAT");
+        EndHtmlLook(context);
     }
 
     private void ShowObject(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject target)
     {
+        BeginHtmlLook(db, viewer, target);
         Tell(context, viewer.Id, VisibleName(target));
         Tell(context, viewer.Id, FormattedText(db, viewer, target, "DESCRIBE", "DESCFORMAT", "You see nothing special."));
         TellOthers(context, target.Location, viewer.Id, EvalAttr(target, viewer, "ODESCRIBE"));
 
         if ((target.Type == ObjectType.Thing || target.Type == ObjectType.Player) && !target.HasFlag("OPAQUE"))
             ShowVisible(context, db, viewer, target, "Carrying:", contents: true, formatName: "CONFORMAT");
+        EndHtmlLook(context);
+    }
+
+    private void BeginHtmlLook(ObjectDatabase db, MUSHObject viewer, MUSHObject target)
+    {
+        if (_receivesHtml?.Invoke(viewer.Id) != true)
+            return;
+
+        _htmlParts = new List<string>();
+        _htmlClass = SectionClass(db, target);
+    }
+
+    private void EndHtmlLook(CommandContext context)
+    {
+        if (_htmlParts == null)
+            return;
+
+        if (_htmlParts.Count > 0)
+            context.NotifySection(_htmlClass ?? "THING", string.Join("\n", _htmlParts));
+        _htmlParts = null;
+        _htmlClass = null;
+    }
+
+    private static string SectionClass(ObjectDatabase db, MUSHObject obj)
+    {
+        foreach (var _ in db.ByZone(obj.Id))
+            return "ZONE";
+
+        return obj.Type switch
+        {
+            ObjectType.Room => "ROOM",
+            ObjectType.Exit => "EXIT",
+            ObjectType.Player => "PLAYER",
+            ObjectType.Thing => "THING",
+            _ => "THING"
+        };
     }
 
     private void ShowVisible(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject place, string header, bool contents, string? formatName = null)
@@ -234,10 +277,16 @@ public class LookCommandHandler : ICommandHandler
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
-    private static void Tell(CommandContext context, Dbref viewer, string? message)
+    private void Tell(CommandContext context, Dbref viewer, string? message)
     {
         if (string.IsNullOrWhiteSpace(message))
             return;
+
+        if (_htmlParts != null && viewer == context.Executor)
+        {
+            _htmlParts.Add(message);
+            return;
+        }
 
         if (viewer == context.Executor)
             context.Notify(message);

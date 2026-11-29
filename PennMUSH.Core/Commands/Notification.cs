@@ -23,4 +23,5 @@ public record Notification(
     Dbref Speaker = default,
     bool Spoofable = false,
     bool EscapeHtml = false,
-    bool Block = false);
+    bool Block = false,
+    string? SectionClass = null);

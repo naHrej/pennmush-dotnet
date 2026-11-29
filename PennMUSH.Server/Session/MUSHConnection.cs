@@ -117,6 +117,12 @@ public class MUSHConnection
     public Task SendBlockAsync(string text, CancellationToken ct = default, bool escapeHtml = false)
         => SendAsync(ComposeBlock(text, escapeHtml), ct);
 
+    /// <summary>
+    /// One look. The section is the outer element, and newlines stay newlines.
+    /// </summary>
+    public Task SendSectionAsync(string sectionClass, string text, CancellationToken ct = default)
+        => SendAsync(ComposeSection(sectionClass, text), ct);
+
     public Task SendRawAsync(string text, CancellationToken ct = default)
         => SendAsync(ComposeRaw(text), ct);
 
@@ -182,6 +188,30 @@ public class MUSHConnection
         return new OutboundRecord(
             html,
             hadAnsi ? AnsiToHtmlTranslator.StripAnsi(rendered.Text) : null,
+            true,
+            rendered.JsonPayloads);
+    }
+
+    private OutboundRecord ComposeSection(string sectionClass, string text)
+    {
+        var rendered = Render(text, escapeLiteralHtml: false);
+        if (rendered.HadFrames && rendered.Text.Length == 0)
+            return new OutboundRecord("", null, false, rendered.JsonPayloads);
+
+        if (!Capabilities.SupportsHtml)
+            return new OutboundRecord(rendered.Text + "\r\n", null, rendered.HasHtmlFrames, rendered.JsonPayloads);
+
+        bool hadAnsi = AnsiToHtmlTranslator.ContainsAnsi(rendered.Text);
+        string body = hadAnsi
+            ? AnsiToHtmlTranslator.Translate(rendered.Text, escapeHtml: false, EffectiveHtmlColorDepth())
+            : rendered.Text;
+        string html = $"<section class=\"{sectionClass}\" style=\"white-space:pre-wrap\">{body}</section>";
+        if (ProtocolMode != ClientProtocolMode.MujsWebSocket)
+            html += "\r\n";
+
+        return new OutboundRecord(
+            html,
+            hadAnsi ? AnsiToHtmlTranslator.StripAnsi(rendered.Text) : rendered.Text,
             true,
             rendered.JsonPayloads);
     }
