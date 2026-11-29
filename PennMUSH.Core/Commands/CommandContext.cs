@@ -36,6 +36,16 @@ public class CommandContext
         Notifications.Add(message);
     }
 
+    /// <summary>
+    /// One look for an HTML client. The server wraps this text in a section.
+    /// A telnet connection for the same player receives the lines separately.
+    /// </summary>
+    public void NotifySection(string sectionClass, string message)
+    {
+        TargetedNotifications.Add(new Notification(NotificationScope.Self, message, Executor, SectionClass: sectionClass));
+        Notifications.Add(message);
+    }
+
     public void Notify(Feedback message, params (string Name, string Value)[] tokens)
     {
         Notify(message.Text(tokens));

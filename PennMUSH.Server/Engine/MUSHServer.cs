@@ -489,7 +489,7 @@ public class MUSHServer
 
     private void RegisterCommands()
     {
-        var look = new LookCommandHandler(Evaluator);
+        var look = new LookCommandHandler(Evaluator, PlayerReceivesHtml);
         _roomLook = look;
         var services = new CommandServices
         {
@@ -1058,7 +1058,7 @@ public class MUSHServer
             case NotificationScope.Target:
                 if (notification.Target.IsValid)
                 {
-                    SendToPlayer(notification.Target, notification.Message, notification.ProtocolType, notification.ProtocolPayload, notification.Prompt, notification.Speaker, notification.Spoofable, notification.EscapeHtml, notification.Block);
+                    SendToPlayer(notification.Target, notification.Message, notification.ProtocolType, notification.ProtocolPayload, notification.Prompt, notification.Speaker, notification.Spoofable, notification.EscapeHtml, notification.Block, notification.SectionClass);
                 }
                 break;
 
@@ -1086,7 +1086,7 @@ public class MUSHServer
         }
     }
 
-    public void SendToPlayer(Dbref player, string message, string? protocolType = null, object? protocolPayload = null, bool prompt = false, Dbref speaker = default, bool spoofable = false, bool escapeHtml = false, bool block = false)
+    public void SendToPlayer(Dbref player, string message, string? protocolType = null, object? protocolPayload = null, bool prompt = false, Dbref speaker = default, bool spoofable = false, bool escapeHtml = false, bool block = false, string? sectionClass = null)
     {
         string line = WithNospoof(player, speaker, spoofable, message);
         foreach (var c in _connections.Values)
@@ -1120,23 +1120,42 @@ public class MUSHServer
                 }
                 else if (!string.IsNullOrEmpty(line))
                 {
-                    TrackOutbound(SendText(c, line, prompt, escapeHtml, block));
+                    TrackOutbound(SendText(c, line, prompt, escapeHtml, block, sectionClass));
                 }
             }
             else
             {
-                TrackOutbound(SendText(c, line, prompt, escapeHtml, block));
+                TrackOutbound(SendText(c, line, prompt, escapeHtml, block, sectionClass));
             }
         }
     }
 
-    private static Task SendText(MUSHConnection connection, string line, bool prompt, bool escapeHtml, bool block)
+    private static Task SendText(MUSHConnection connection, string line, bool prompt, bool escapeHtml, bool block, string? sectionClass = null)
     {
+        if (!string.IsNullOrEmpty(sectionClass))
+        {
+            if (connection.Capabilities.SupportsHtml)
+                return connection.SendSectionAsync(sectionClass, line);
+            return SendPlainLines(connection, line);
+        }
+
         if (prompt)
             return connection.SendPromptAsync(line);
         if (block)
             return connection.SendBlockAsync(line, escapeHtml: escapeHtml);
         return connection.SendLineAsync(line, escapeHtml: escapeHtml);
+    }
+
+    private static Task SendPlainLines(MUSHConnection connection, string text)
+    {
+        Task last = Task.CompletedTask;
+        foreach (string part in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (part.Length == 0)
+                continue;
+            last = connection.SendLineAsync(part);
+        }
+        return last;
     }
 
     private ServerHelloPayload ApplyClientHello(MUSHConnection conn, ClientHelloPayload hello)
