@@ -92,35 +92,35 @@ public class ConfigurationAndAliasTests
     }
 
     [Fact]
-    public void CommandTable_PrefixAutoaliasing()
+    public void CommandTable_UnaliasedPrefix_DoesNotAutoalias()
     {
         var table = new CommandTable();
         table.Register(new InventoryCommandHandler());
 
-        // "inve" should prefix match "inventory"
+        // "inve" should NOT prefix match "inventory" unless explicitly aliased
         var prefixResult = table.Lookup("inve");
-        Assert.Equal(CommandLookupStatus.Found, prefixResult.Status);
-        Assert.Equal("inventory", prefixResult.CanonicalName);
+        Assert.Equal(CommandLookupStatus.NotFound, prefixResult.Status);
+
+        // Explicit alias "inv" resolves to "inventory"
+        table.AddAlias("inventory", "inv");
+        var aliasResult = table.Lookup("inv");
+        Assert.Equal(CommandLookupStatus.Found, aliasResult.Status);
+        Assert.Equal("inventory", aliasResult.CanonicalName);
     }
 
     [Fact]
-    public void CommandTable_AmbiguousPrefix_ReportsAmbiguous()
+    public void CommandTable_SharedPrefix_DoesNotTriggerAmbiguous()
     {
-        var table = new CommandTable();
-        table.Register(new DigCommandHandler(), "@dig");
-        table.Register(new DropCommandHandler(), "drop");
-
-        // Register dummy commands that share prefix
         var dispatcher = new CommandDispatcher();
         dispatcher.Register(new TestCommand("teleport"));
         dispatcher.Register(new TestCommand("telephone"));
 
         var result = dispatcher.Table.Lookup("tele");
-        Assert.Equal(CommandLookupStatus.Ambiguous, result.Status);
+        Assert.Equal(CommandLookupStatus.NotFound, result.Status);
 
         var db = new ObjectDatabase();
         var ctx = dispatcher.Dispatch(new Dbref(1), "tele", db);
-        Assert.Contains("Which of those commands do you mean?", ctx.Notifications);
+        Assert.DoesNotContain("Which of those commands do you mean?", ctx.Notifications);
     }
 
     [Fact]
@@ -174,15 +174,16 @@ public class ConfigurationAndAliasTests
     }
 
     [Fact]
-    public void CommandTable_AliasPrefixMatching_MatchesCanonicalHandler()
+    public void CommandTable_ExplicitAlias_MatchesCanonicalHandler()
     {
         var table = new CommandTable();
         table.Register(new GetCommandHandler(), "get", "take");
 
-        // "tak" should prefix match the alias "take", resolving to canonical "get"
-        var prefixResult = table.Lookup("tak");
-        Assert.Equal(CommandLookupStatus.Found, prefixResult.Status);
-        Assert.Equal("get", prefixResult.CanonicalName);
+        Assert.Equal(CommandLookupStatus.NotFound, table.Lookup("tak").Status);
+
+        var exactAlias = table.Lookup("take");
+        Assert.Equal(CommandLookupStatus.Found, exactAlias.Status);
+        Assert.Equal("get", exactAlias.CanonicalName);
     }
 
     [Fact]
