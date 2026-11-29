@@ -17,7 +17,7 @@ public class ThinkCommandHandler : ICommandHandler
     public bool Execute(CommandContext context, ObjectDatabase db)
     {
         string input = context.Arguments;
-        if (_evaluator != null)
+        if (_evaluator != null && !context.ArgumentsEvaluated)
         {
             var evalCtx = new EvaluationContext(context.Executor, context.Enactor);
             string evaluated = _evaluator.Evaluate(input, evalCtx);

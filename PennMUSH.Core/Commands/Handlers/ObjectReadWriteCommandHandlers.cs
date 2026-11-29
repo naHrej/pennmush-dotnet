@@ -628,7 +628,9 @@ public class MonikerCommandHandler : ICommandHandler
         }
 
         var evalCtx = new EvaluationContext(context.Executor, context.Enactor, context.Executor, actor.Location);
-        string raw = _evaluator != null ? _evaluator.Evaluate(context.RightArg, evalCtx) : context.RightArg;
+        string raw = _evaluator != null && !context.ArgumentsEvaluated
+            ? _evaluator.Evaluate(context.RightArg, evalCtx)
+            : context.RightArg;
         string sanitized = AnsiColorTable.SanitizeMoniker(raw, out bool hasAnsi);
         if (!hasAnsi)
         {

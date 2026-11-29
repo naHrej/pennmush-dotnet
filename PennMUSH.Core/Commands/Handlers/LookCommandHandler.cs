@@ -150,7 +150,7 @@ public class LookCommandHandler : ICommandHandler
     private void ShowObject(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject target)
     {
         BeginHtmlLook(db, viewer, target);
-        TellName(context, db, viewer, target);
+        TellWrapped(context, viewer.Id, VisibleName(target), "name");
         TellDescription(context, db, viewer, target, "DESCRIBE", "DESCFORMAT", "You see nothing special.");
         TellOthers(context, target.Location, viewer.Id, EvalAttr(target, viewer, "ODESCRIBE"));
 
