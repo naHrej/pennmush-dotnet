@@ -118,7 +118,8 @@ public class MUSHConnection
         => SendAsync(ComposeBlock(text, escapeHtml), ct);
 
     /// <summary>
-    /// One look. The section is the outer element, and newlines stay newlines.
+    /// One look. The section is the outer element. Newlines inside markup collapse,
+    /// and newlines in the plain text become line breaks.
     /// </summary>
     public Task SendSectionAsync(string sectionClass, string text, CancellationToken ct = default)
         => SendAsync(ComposeSection(sectionClass, text), ct);
@@ -205,7 +206,7 @@ public class MUSHConnection
         string body = hadAnsi
             ? AnsiToHtmlTranslator.Translate(rendered.Text, escapeHtml: false, EffectiveHtmlColorDepth())
             : rendered.Text;
-        string html = $"<section class=\"{sectionClass}\" style=\"white-space:pre-wrap\">{body}</section>";
+        string html = $"<section class=\"{sectionClass}\">{FormatSectionBody(body)}</section>";
         if (ProtocolMode != ClientProtocolMode.MujsWebSocket)
             html += "\r\n";
 
@@ -373,6 +374,37 @@ public class MUSHConnection
         }
         byte[] bytes = Encoding.UTF8.GetBytes(formatted);
         await SendRawAsync(bytes, ct);
+    }
+
+    /// <summary>
+    /// A newline between tags is source formatting and collapses.
+    /// A newline in plain text becomes a line break.
+    /// </summary>
+    private static string FormatSectionBody(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\r')
+                continue;
+            if (c != '\n')
+            {
+                sb.Append(c);
+                continue;
+            }
+
+            int prev = i - 1;
+            while (prev >= 0 && char.IsWhiteSpace(text[prev]))
+                prev--;
+            int next = i + 1;
+            while (next < text.Length && char.IsWhiteSpace(text[next]))
+                next++;
+            bool besideTag = (prev >= 0 && text[prev] == '>') || (next < text.Length && text[next] == '<');
+            if (!besideTag)
+                sb.Append("<br/>");
+        }
+        return PreserveSpaces(sb.ToString());
     }
 
     private static string ApplyHtmlBreaks(string text)

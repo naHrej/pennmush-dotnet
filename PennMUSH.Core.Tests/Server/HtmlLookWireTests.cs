@@ -45,10 +45,10 @@ public class HtmlLookWireTests
                     section = line;
             }
             Assert.NotNull(section);
-            Assert.Contains("style=\"white-space:pre-wrap\"", section);
+            Assert.StartsWith("<section class=\"ROOM\">", section);
+            Assert.Contains("Room Zero<br/>You are in Room Zero.", section);
+            Assert.DoesNotContain("pre-wrap", section);
             Assert.DoesNotContain("<div", section);
-            Assert.DoesNotContain("<br", section);
-            Assert.Contains("\n", section);
 
             var plain = telnetLines.Skip(telnetMark).ToList();
             Assert.DoesNotContain(plain, line => line.Contains("<section"));
@@ -84,9 +84,10 @@ public class HtmlLookWireTests
         await conn.SendSectionAsync("ZONE", "Beacon\n<table>\n<tr><td>a</td></tr>\n</table>");
 
         string wire = Assert.Single(lines);
-        Assert.StartsWith("<section class=\"ZONE\" style=\"white-space:pre-wrap\">", wire);
-        Assert.Contains("Beacon\n<table>\n<tr><td>a</td></tr>\n</table>", wire);
+        Assert.StartsWith("<section class=\"ZONE\">", wire);
+        Assert.Contains("Beacon<table><tr><td>a</td></tr></table>", wire);
         Assert.EndsWith("</section>\r\n", wire);
+        Assert.DoesNotContain("pre-wrap", wire);
         Assert.DoesNotContain("<div", wire);
         Assert.DoesNotContain("<br", wire);
     }
