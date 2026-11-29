@@ -46,12 +46,12 @@ public class HtmlLookWireTests
             }
             Assert.NotNull(section);
             Assert.StartsWith("<section class=\"ROOM\">", section);
-            Assert.Contains("Room Zero<br/>You are in Room Zero.", section);
+            Assert.Contains("<div class='name'>Room Zero</div>", section);
+            Assert.Contains("<div class='description'>You are in Room Zero.</div>", section);
             Assert.DoesNotContain("pre-wrap", section);
-            Assert.DoesNotContain("<div", section);
 
             var plain = telnetLines.Skip(telnetMark).ToList();
-            Assert.DoesNotContain(plain, line => line.Contains("<section"));
+            Assert.DoesNotContain(plain, line => line.Contains("<section") || line.Contains("<div"));
             Assert.Contains(plain, line => line.Contains("Room Zero"));
             Assert.Contains(plain, line => line.Contains("You are in Room Zero."));
         }

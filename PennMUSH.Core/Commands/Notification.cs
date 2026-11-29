@@ -24,4 +24,5 @@ public record Notification(
     bool Spoofable = false,
     bool EscapeHtml = false,
     bool Block = false,
-    string? SectionClass = null);
+    string? SectionClass = null,
+    string? SectionPlain = null);

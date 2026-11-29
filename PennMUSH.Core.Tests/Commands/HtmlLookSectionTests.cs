@@ -37,14 +37,43 @@ public class HtmlLookSectionTests
         var section = Assert.Single(ctx.TargetedNotifications, note => note.SectionClass != null);
         Assert.Equal("ROOM", section.SectionClass);
         Assert.Equal(NotificationScope.Self, section.Scope);
-        Assert.Contains("Hall", section.Message);
-        Assert.Contains("Stone and torchlight.", section.Message);
-        Assert.Contains("The air is cold.", section.Message);
-        Assert.Contains("Contents:", section.Message);
+        Assert.Contains("<div class='name'>Hall</div>", section.Message);
+        Assert.Contains("<div class='description'>Stone and torchlight.</div>", section.Message);
+        Assert.Contains("<div class='success'>The air is cold.</div>", section.Message);
+        Assert.Contains("<div class='contents'>", section.Message);
         Assert.Contains("Lamp", section.Message);
-        Assert.Contains("Obvious exits:", section.Message);
+        Assert.Contains("<div class='exits'>", section.Message);
         Assert.Contains("North", section.Message);
         Assert.DoesNotContain("<section", section.Message);
+    }
+
+    [Fact]
+    public void ASetFormatReplacesTheDefaultDiv()
+    {
+        var room = _db.CreateObject("Hall", ObjectType.Room, new Dbref(1));
+        room.SetAttribute("DESCRIBE", "Stone and torchlight.", new Dbref(1));
+        room.SetAttribute("NAMEFORMAT", "<span class='title'>Styled</span>", new Dbref(1));
+        room.SetAttribute("DESCFORMAT", "<fieldset><legend>About</legend>%0</fieldset>", new Dbref(1));
+        room.SetAttribute("CONFORMAT", "<fieldset><legend>Contents</legend>custom</fieldset>", new Dbref(1));
+        room.SetAttribute("EXITFORMAT", "<fieldset><legend>Exits</legend>custom</fieldset>", new Dbref(1));
+        var player = _db.CreateObject("Ada", ObjectType.Player, new Dbref(1));
+        var lamp = _db.CreateObject("Lamp", ObjectType.Thing, new Dbref(1));
+        var north = _db.CreateObject("North;n", ObjectType.Exit, new Dbref(1));
+        _db.MoveObject(player.Id, room.Id);
+        _db.MoveObject(lamp.Id, room.Id);
+        _db.AttachExit(room.Id, north.Id);
+
+        var ctx = _dispatcher.Dispatch(player.Id, "look", _db);
+        var section = Assert.Single(ctx.TargetedNotifications, note => note.SectionClass == "ROOM");
+
+        Assert.Contains("<span class='title'>Styled</span>", section.Message);
+        Assert.Contains("<fieldset><legend>About</legend>Stone and torchlight.</fieldset>", section.Message);
+        Assert.Contains("<fieldset><legend>Contents</legend>custom</fieldset>", section.Message);
+        Assert.Contains("<fieldset><legend>Exits</legend>custom</fieldset>", section.Message);
+        Assert.DoesNotContain("<div class='name'>", section.Message);
+        Assert.DoesNotContain("<div class='description'>", section.Message);
+        Assert.DoesNotContain("<div class='contents'>", section.Message);
+        Assert.DoesNotContain("<div class='exits'>", section.Message);
     }
 
     [Fact]
@@ -61,8 +90,8 @@ public class HtmlLookSectionTests
 
         var section = Assert.Single(ctx.TargetedNotifications, note => note.SectionClass != null);
         Assert.Equal("ZONE", section.SectionClass);
-        Assert.Contains("Beacon", section.Message);
-        Assert.Contains("You see nothing special.", section.Message);
+        Assert.Contains("<div class='name'>Beacon</div>", section.Message);
+        Assert.Contains("<div class='description'>You see nothing special.</div>", section.Message);
     }
 
     [Fact]

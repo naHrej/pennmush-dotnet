@@ -1058,7 +1058,7 @@ public class MUSHServer
             case NotificationScope.Target:
                 if (notification.Target.IsValid)
                 {
-                    SendToPlayer(notification.Target, notification.Message, notification.ProtocolType, notification.ProtocolPayload, notification.Prompt, notification.Speaker, notification.Spoofable, notification.EscapeHtml, notification.Block, notification.SectionClass);
+                    SendToPlayer(notification.Target, notification.Message, notification.ProtocolType, notification.ProtocolPayload, notification.Prompt, notification.Speaker, notification.Spoofable, notification.EscapeHtml, notification.Block, notification.SectionClass, notification.SectionPlain);
                 }
                 break;
 
@@ -1086,7 +1086,7 @@ public class MUSHServer
         }
     }
 
-    public void SendToPlayer(Dbref player, string message, string? protocolType = null, object? protocolPayload = null, bool prompt = false, Dbref speaker = default, bool spoofable = false, bool escapeHtml = false, bool block = false, string? sectionClass = null)
+    public void SendToPlayer(Dbref player, string message, string? protocolType = null, object? protocolPayload = null, bool prompt = false, Dbref speaker = default, bool spoofable = false, bool escapeHtml = false, bool block = false, string? sectionClass = null, string? sectionPlain = null)
     {
         string line = WithNospoof(player, speaker, spoofable, message);
         foreach (var c in _connections.Values)
@@ -1120,23 +1120,23 @@ public class MUSHServer
                 }
                 else if (!string.IsNullOrEmpty(line))
                 {
-                    TrackOutbound(SendText(c, line, prompt, escapeHtml, block, sectionClass));
+                    TrackOutbound(SendText(c, line, prompt, escapeHtml, block, sectionClass, sectionPlain));
                 }
             }
             else
             {
-                TrackOutbound(SendText(c, line, prompt, escapeHtml, block, sectionClass));
+                TrackOutbound(SendText(c, line, prompt, escapeHtml, block, sectionClass, sectionPlain));
             }
         }
     }
 
-    private static Task SendText(MUSHConnection connection, string line, bool prompt, bool escapeHtml, bool block, string? sectionClass = null)
+    private static Task SendText(MUSHConnection connection, string line, bool prompt, bool escapeHtml, bool block, string? sectionClass = null, string? sectionPlain = null)
     {
         if (!string.IsNullOrEmpty(sectionClass))
         {
             if (connection.Capabilities.SupportsHtml)
                 return connection.SendSectionAsync(sectionClass, line);
-            return SendPlainLines(connection, line);
+            return SendPlainLines(connection, sectionPlain ?? line);
         }
 
         if (prompt)
