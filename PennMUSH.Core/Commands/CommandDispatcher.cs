@@ -2,6 +2,7 @@ namespace PennMUSH.Core.Commands;
 
 using System;
 using System.Collections.Generic;
+using PennMUSH.Core.Attributes;
 using PennMUSH.Core.Database;
 using PennMUSH.Core.Entities;
 using PennMUSH.Core.MUSHcode;
@@ -63,7 +64,7 @@ public class CommandDispatcher
     {
         var context = Parse(executor, input, enactor);
         context.Frame = frame;
-        return Run(context, db, true);
+        return Run(context, db, true, evaluateArguments: true);
     }
 
     internal CommandContext DispatchQueued(Dbref executor, string input, ObjectDatabase db, Dbref enactor, string[]? args, IReadOnlyDictionary<string, string>? registers = null)
@@ -84,7 +85,7 @@ public class CommandDispatcher
                 context.Registers[register.Key] = register.Value;
         }
 
-        return Run(context, db, true);
+        return Run(context, db, true, evaluateArguments: false);
     }
 
     private EvaluationContext? BindQueuedCommand(Dbref executor, Dbref enactor, string input, string[]? args, IReadOnlyDictionary<string, string>? registers, ObjectDatabase db, out string bound)
@@ -170,12 +171,90 @@ public class CommandDispatcher
         return true;
     }
 
-    private CommandContext Dispatch(Dbref executor, string input, ObjectDatabase db, Dbref? enactor, bool hooks)
+    private static bool IsDeferredRightArgName(string commandName)
     {
-        return Run(Parse(executor, input, enactor), db, hooks);
+        string cmd = CommandHead(commandName);
+        return cmd.Equals("@switch", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@sw", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@select", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@ifelse", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@skip", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@dolist", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@wait", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@force", StringComparison.OrdinalIgnoreCase);
     }
 
-    private CommandContext Run(CommandContext context, ObjectDatabase db, bool hooks)
+    private static bool RightSideStaysLiteral(string commandName)
+    {
+        if (IsDeferredRightArgName(commandName))
+            return true;
+        string cmd = CommandHead(commandName);
+        return cmd.Equals("@grep", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@edit", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@search", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@attribute", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@assert", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@break", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@retry", StringComparison.OrdinalIgnoreCase)
+            || cmd.Equals("@newpassword", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string CommandHead(string commandName)
+    {
+        int slash = commandName.IndexOf('/');
+        return slash > 0 ? commandName.Substring(0, slash) : commandName;
+    }
+
+    private static bool IsAttributeWrite(string command)
+    {
+        if (command.Length >= 2 && command[0] == '&')
+            return true;
+        if (command.Length >= 3 && command.StartsWith("@_", StringComparison.Ordinal))
+            return true;
+        return command.Length >= 2 && command[0] == '@' && StandardAttributes.TryResolve(command[1..], out _);
+    }
+
+    private void EvaluateCommandArguments(CommandContext context, ObjectDatabase db, bool rightIsCode)
+    {
+        if (_evaluator == null || context.ArgumentsEvaluated || context.Switches.Contains("noeval"))
+            return;
+
+        string left = EvaluateArgument(context, db, context.LeftArg);
+        string right = context.RightArg;
+        if (context.HasEquals && !rightIsCode)
+            right = EvaluateArgument(context, db, right);
+
+        context.LeftArg = left;
+        context.RightArg = right;
+        context.Arguments = context.HasEquals ? left + "=" + right : left;
+        context.ArgumentsEvaluated = true;
+    }
+
+    private string EvaluateArgument(CommandContext context, ObjectDatabase db, string text)
+    {
+        if (string.IsNullOrEmpty(text) || _evaluator == null)
+            return text;
+
+        var evalCtx = new EvaluationContext(
+            context.Executor,
+            context.Enactor,
+            caller: context.Executor,
+            location: db.GetObject(context.Executor)?.Location ?? Dbref.Nothing,
+            args: context.PositionalArgs);
+        foreach (var register in context.Registers)
+            evalCtx.SetRegister(register.Key, register.Value);
+        string result = _evaluator.Evaluate(text, evalCtx);
+        foreach (var register in evalCtx.Registers)
+            context.Registers[register.Key] = register.Value;
+        return result;
+    }
+
+    private CommandContext Dispatch(Dbref executor, string input, ObjectDatabase db, Dbref? enactor, bool hooks)
+    {
+        return Run(Parse(executor, input, enactor), db, hooks, evaluateArguments: true);
+    }
+
+    private CommandContext Run(CommandContext context, ObjectDatabase db, bool hooks, bool evaluateArguments)
     {
         Dbref executor = context.Executor;
         string input = context.RawCommand;
@@ -194,6 +273,8 @@ public class CommandDispatcher
             {
                 if (execObj != null && !CheckRestrictions(execObj, canonical, context))
                     return context;
+                if (evaluateArguments)
+                    EvaluateCommandArguments(context, db, RightSideStaysLiteral(canonical) || RightSideStaysLiteral(context.CommandName));
                 if (hooks && !Catalog.Prepare(this, canonical, context, db))
                     return context;
 
@@ -210,10 +291,12 @@ public class CommandDispatcher
             return context;
         }
 
-        if (lookup.Status == CommandLookupStatus.NotFound &&
-            AttributeSetCommandHandler.TryExecute(context, db))
+        if (lookup.Status == CommandLookupStatus.NotFound)
         {
-            return context;
+            if (evaluateArguments && IsAttributeWrite(context.CommandName))
+                EvaluateCommandArguments(context, db, rightIsCode: true);
+            if (AttributeSetCommandHandler.TryExecute(context, db))
+                return context;
         }
 
         // Status is NotFound or Reserved: try non-command fallbacks
@@ -735,7 +818,8 @@ public class CommandDispatcher
         string left = args;
         string right = string.Empty;
         int eqIndex = FindUnescapedEquals(args);
-        if (eqIndex != -1)
+        bool hasEquals = eqIndex != -1;
+        if (hasEquals)
         {
             left = args.Substring(0, eqIndex).Replace(@"\=", "=").Trim();
             right = args.Substring(eqIndex + 1).Trim();
@@ -750,20 +834,27 @@ public class CommandDispatcher
             Switches = switches,
             Arguments = args,
             LeftArg = left,
-            RightArg = right
+            RightArg = right,
+            HasEquals = hasEquals
         };
     }
 
     private static int FindUnescapedEquals(string s)
     {
+        int depth = 0;
         for (int i = 0; i < s.Length; i++)
         {
-            if (s[i] == '\\' && i + 1 < s.Length)
+            char c = s[i];
+            if (c == '\\' && i + 1 < s.Length)
             {
                 i++;
                 continue;
             }
-            if (s[i] == '=')
+            if (c is '[' or '{' or '(')
+                depth++;
+            else if (c is ']' or '}' or ')' && depth > 0)
+                depth--;
+            else if (c == '=' && depth == 0)
                 return i;
         }
         return -1;

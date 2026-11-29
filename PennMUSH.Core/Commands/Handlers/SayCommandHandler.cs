@@ -24,7 +24,7 @@ public class SayCommandHandler : ICommandHandler
         }
 
         string message = context.Arguments;
-        if (_evaluator != null && !context.Switches.Contains("noeval"))
+        if (_evaluator != null && !context.Switches.Contains("noeval") && !context.ArgumentsEvaluated)
         {
             var speaker = db.GetObject(context.Executor);
             var evalCtx = new EvaluationContext(

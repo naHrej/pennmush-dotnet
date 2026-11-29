@@ -11,9 +11,11 @@ public class CommandContext
     public string RawCommand { get; init; } = string.Empty;
     public string CommandName { get; init; } = string.Empty;
     public HashSet<string> Switches { get; init; } = new(StringComparer.OrdinalIgnoreCase);
-    public string Arguments { get; init; } = string.Empty;
-    public string LeftArg { get; init; } = string.Empty;
-    public string RightArg { get; init; } = string.Empty;
+    public string Arguments { get; set; } = string.Empty;
+    public string LeftArg { get; set; } = string.Empty;
+    public string RightArg { get; set; } = string.Empty;
+    public bool HasEquals { get; set; }
+    public bool ArgumentsEvaluated { get; set; }
     public ActionFrame? Frame { get; set; }
     public string[]? PositionalArgs { get; set; }
     public Dictionary<string, string> Registers { get; } = new(StringComparer.OrdinalIgnoreCase);
