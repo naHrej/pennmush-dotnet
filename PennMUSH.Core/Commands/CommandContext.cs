@@ -38,11 +38,11 @@ public class CommandContext
 
     /// <summary>
     /// One look for an HTML client. The server wraps this text in a section.
-    /// A telnet connection for the same player receives the lines separately.
+    /// A telnet connection for the same player receives <paramref name="plain"/>, or the message itself.
     /// </summary>
-    public void NotifySection(string sectionClass, string message)
+    public void NotifySection(string sectionClass, string message, string? plain = null)
     {
-        TargetedNotifications.Add(new Notification(NotificationScope.Self, message, Executor, SectionClass: sectionClass));
+        TargetedNotifications.Add(new Notification(NotificationScope.Self, message, Executor, SectionClass: sectionClass, SectionPlain: plain));
         Notifications.Add(message);
     }
 

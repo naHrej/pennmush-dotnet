@@ -22,6 +22,7 @@ public class LookCommandHandler : ICommandHandler
     private readonly ExpressionEvaluator? _evaluator;
     private readonly Func<Dbref, bool>? _receivesHtml;
     private List<string>? _htmlParts;
+    private List<string>? _plainParts;
     private string? _htmlClass;
 
     public string Name => "look";
@@ -92,13 +93,13 @@ public class LookCommandHandler : ICommandHandler
     {
         BeginHtmlLook(db, viewer, place);
         bool describe = kind == LookKind.Explicit || !viewer.HasFlag("TERSE");
-        Tell(context, viewer.Id, NameForLook(db, viewer, place));
+        TellName(context, db, viewer, place);
 
         if (describe)
         {
             if (place.Type == ObjectType.Room)
             {
-                Tell(context, viewer.Id, FormattedText(db, viewer, place, "DESCRIBE", "DESCFORMAT", null));
+                TellDescription(context, db, viewer, place, "DESCRIBE", "DESCFORMAT", null);
                 TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "ODESCRIBE"));
             }
             else
@@ -106,16 +107,16 @@ public class LookCommandHandler : ICommandHandler
                 var inside = EvalAttr(place, viewer, "IDESCRIBE");
                 if (inside != null)
                 {
-                    Tell(context, viewer.Id, FormattedText(db, viewer, place, "IDESCRIBE", "IDESCFORMAT", null));
+                    TellDescription(context, db, viewer, place, "IDESCRIBE", "IDESCFORMAT", null);
                     TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "OIDESCRIBE"));
                 }
                 else if (place.GetAttribute("IDESCFORMAT") != null)
                 {
-                    Tell(context, viewer.Id, FormattedText(db, viewer, place, "DESCRIBE", "IDESCFORMAT", null));
+                    TellDescription(context, db, viewer, place, "DESCRIBE", "IDESCFORMAT", null);
                 }
                 else
                 {
-                    Tell(context, viewer.Id, FormattedText(db, viewer, place, "DESCRIBE", "DESCFORMAT", null));
+                    TellDescription(context, db, viewer, place, "DESCRIBE", "DESCFORMAT", null);
                     TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "ODESCRIBE"));
                 }
             }
@@ -130,12 +131,12 @@ public class LookCommandHandler : ICommandHandler
             }
             else if (allowed)
             {
-                Tell(context, viewer.Id, EvalAttr(place, viewer, "SUCCESS"));
+                TellWrapped(context, viewer.Id, EvalAttr(place, viewer, "SUCCESS"), "success");
                 TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "OSUCCESS"));
             }
             else
             {
-                Tell(context, viewer.Id, EvalAttr(place, viewer, "FAILURE"));
+                TellWrapped(context, viewer.Id, EvalAttr(place, viewer, "FAILURE"), "fail");
                 TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "OFAILURE"));
             }
         }
@@ -149,8 +150,8 @@ public class LookCommandHandler : ICommandHandler
     private void ShowObject(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject target)
     {
         BeginHtmlLook(db, viewer, target);
-        Tell(context, viewer.Id, VisibleName(target));
-        Tell(context, viewer.Id, FormattedText(db, viewer, target, "DESCRIBE", "DESCFORMAT", "You see nothing special."));
+        TellName(context, db, viewer, target);
+        TellDescription(context, db, viewer, target, "DESCRIBE", "DESCFORMAT", "You see nothing special.");
         TellOthers(context, target.Location, viewer.Id, EvalAttr(target, viewer, "ODESCRIBE"));
 
         if ((target.Type == ObjectType.Thing || target.Type == ObjectType.Player) && !target.HasFlag("OPAQUE"))
@@ -164,6 +165,7 @@ public class LookCommandHandler : ICommandHandler
             return;
 
         _htmlParts = new List<string>();
+        _plainParts = new List<string>();
         _htmlClass = SectionClass(db, target);
     }
 
@@ -173,8 +175,9 @@ public class LookCommandHandler : ICommandHandler
             return;
 
         if (_htmlParts.Count > 0)
-            context.NotifySection(_htmlClass ?? "THING", string.Join("\n", _htmlParts));
+            context.NotifySection(_htmlClass ?? "THING", string.Join("\n", _htmlParts), string.Join("\n", _plainParts ?? new List<string>()));
         _htmlParts = null;
+        _plainParts = null;
         _htmlClass = null;
     }
 
@@ -224,12 +227,10 @@ public class LookCommandHandler : ICommandHandler
 
         if (formatName != null)
         {
-            string? formatted = FormatAttributes.Evaluate(
+            string? formatted = FormatIfSet(
                 db,
-                _evaluator,
+                viewer,
                 place,
-                viewer.Id,
-                viewer.Id,
                 formatName,
                 string.Join(' ', visible.Select(item => item.Id.ToString())),
                 string.Join('|', visible.Select(VisibleName)));
@@ -243,24 +244,39 @@ public class LookCommandHandler : ICommandHandler
         if (visible.Count == 0)
             return;
 
-        Tell(context, viewer.Id, header);
+        var lines = new List<string> { header };
         foreach (var item in visible)
-            Tell(context, viewer.Id, "  " + VisibleName(item));
+            lines.Add("  " + VisibleName(item));
+        TellWrapped(context, viewer.Id, string.Join("\n", lines), contents ? "contents" : "exits");
     }
 
-    private string NameForLook(ObjectDatabase db, MUSHObject viewer, MUSHObject place)
+    private void TellName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject obj)
     {
-        string plain = VisibleName(place);
-        return FormatAttributes.Evaluate(db, _evaluator, place, viewer.Id, viewer.Id, "NAMEFORMAT", place.Id.ToString(), plain) ?? plain;
+        string plain = VisibleName(obj);
+        string? format = FormatIfSet(db, viewer, obj, "NAMEFORMAT", obj.Id.ToString(), plain);
+        if (format != null)
+            Tell(context, viewer.Id, format);
+        else
+            TellWrapped(context, viewer.Id, plain, "name");
     }
 
-    private string? FormattedText(ObjectDatabase db, MUSHObject viewer, MUSHObject host, string bodyName, string formatName, string? fallback)
+    private void TellDescription(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject host, string bodyName, string formatName, string? fallback)
     {
         string? body = EvalAttr(host, viewer, bodyName);
-        string? format = FormatAttributes.Evaluate(db, _evaluator, host, viewer.Id, viewer.Id, formatName, body ?? string.Empty);
+        string? format = FormatIfSet(db, viewer, host, formatName, body ?? string.Empty);
         if (format != null)
-            return format;
-        return body ?? fallback;
+            Tell(context, viewer.Id, format);
+        else
+            TellWrapped(context, viewer.Id, body ?? fallback, "description");
+    }
+
+    private string? FormatIfSet(ObjectDatabase db, MUSHObject viewer, MUSHObject host, string name, params string[] args)
+    {
+        var attr = host.GetAttribute(name, db);
+        if (attr == null || string.IsNullOrWhiteSpace(attr.Value))
+            return null;
+        string? text = FormatAttributes.Evaluate(db, _evaluator, host, viewer.Id, viewer.Id, name, args);
+        return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
     private string? EvalAttr(MUSHObject obj, MUSHObject viewer, string name)
@@ -285,6 +301,7 @@ public class LookCommandHandler : ICommandHandler
         if (_htmlParts != null && viewer == context.Executor)
         {
             _htmlParts.Add(message);
+            _plainParts?.Add(message);
             return;
         }
 
@@ -292,6 +309,25 @@ public class LookCommandHandler : ICommandHandler
             context.Notify(message);
         else
             context.NotifyTarget(viewer, message);
+    }
+
+    private void TellWrapped(CommandContext context, Dbref viewer, string? message, string htmlClass)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        if (_htmlParts != null && viewer == context.Executor)
+        {
+            _htmlParts.Add($"<div class='{htmlClass}'>{message}</div>");
+            _plainParts?.Add(message);
+            return;
+        }
+
+        foreach (string line in message.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (line.Length > 0)
+                Tell(context, viewer, line);
+        }
     }
 
     private static void TellOthers(CommandContext context, Dbref place, Dbref viewer, string? message)
