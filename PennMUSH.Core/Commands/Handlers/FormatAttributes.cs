@@ -1,6 +1,8 @@
 namespace PennMUSH.Core.Commands.Handlers;
 
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using PennMUSH.Core.Communication.Channels;
 using PennMUSH.Core.Database;
 using PennMUSH.Core.Entities;
@@ -9,6 +11,8 @@ using PennMUSH.Core.Types;
 
 public static class FormatAttributes
 {
+    private static readonly AsyncLocal<HashSet<string>?> _activeFormatCalls = new();
+
     public static string? Evaluate(
         ObjectDatabase db,
         ExpressionEvaluator? evaluator,
@@ -30,15 +34,34 @@ public static class FormatAttributes
             return value;
         }
 
-        // %! is the object the attribute is on. The caller and the enactor
-        // are the object that caused this evaluation.
-        var ctx = new EvaluationContext(
-            host.Id,
-            enactor,
-            caller: executor,
-            location: host.Location,
-            args: args);
-        return evaluator.Evaluate(attr.Value ?? string.Empty, ctx);
+        // Guard against self-recursive format attribute evaluation (e.g. NAMEFORMAT calling nameformat(%!))
+        var active = _activeFormatCalls.Value;
+        if (active == null)
+        {
+            active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _activeFormatCalls.Value = active;
+        }
+
+        string callKey = $"{host.Id}/{name}";
+        if (!active.Add(callKey))
+            return null;
+
+        try
+        {
+            // %! is the object the attribute is on. The caller and the enactor
+            // are the object that caused this evaluation.
+            var ctx = new EvaluationContext(
+                host.Id,
+                enactor,
+                caller: executor,
+                location: host.Location,
+                args: args);
+            return evaluator.Evaluate(attr.Value ?? string.Empty, ctx);
+        }
+        finally
+        {
+            active.Remove(callKey);
+        }
     }
 
     public static void DeliverChannel(

@@ -44,4 +44,22 @@ public class NameFormatTests
 
         Assert.Equal("#-1 NO MATCH", evaluator.Evaluate("[nameformat(#99)]", ctx));
     }
+
+    [Fact]
+    public void NameFormat_SelfRecursiveCall_DoesNotOverflowStack()
+    {
+        var db = new ObjectDatabase();
+        var god = db.CreateObject("God", ObjectType.Player, Dbref.Nothing);
+        var ancestor = db.CreateObject("RoomAncestor", ObjectType.Thing, god.Id);
+        var room = db.CreateObject("Bridge", ObjectType.Room, god.Id);
+        room.Parent = ancestor.Id;
+
+        var registry = new FunctionRegistry(db);
+        var evaluator = new ExpressionEvaluator(registry.Dispatch, db);
+        registry.Evaluator = evaluator;
+
+        ancestor.SetAttribute("NAMEFORMAT", "<span>%1</span><legend>[nameformat(%!)]</legend>", god.Id);
+        var result = FormatAttributes.Evaluate(db, evaluator, room, god.Id, god.Id, "NAMEFORMAT", room.Id.ToString(), room.Name);
+        Assert.Equal("<span>Bridge</span><legend>Bridge</legend>", result);
+    }
 }
