@@ -31,6 +31,7 @@ public class SayCommandHandler : ICommandHandler
                 context.Executor,
                 context.Enactor,
                 location: speaker?.Location ?? Dbref.Nothing);
+            evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
             message = _evaluator.Evaluate(message, evalCtx);
         }
 

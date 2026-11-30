@@ -67,12 +67,15 @@ public class CommandDispatcher
         return Run(context, db, true, evaluateArguments: true);
     }
 
-    internal CommandContext DispatchQueued(Dbref executor, string input, ObjectDatabase db, Dbref enactor, string[]? args, IReadOnlyDictionary<string, string>? registers = null)
+    internal CommandContext DispatchQueued(Dbref executor, string input, ObjectDatabase db, Dbref enactor, string[]? args, IReadOnlyDictionary<string, string>? registers = null, string? percentRaw = null, string? percentEvaluated = null)
     {
-        var evalCtx = BindQueuedCommand(executor, enactor, input, args, registers, db, out string bound);
+        var evalCtx = BindQueuedCommand(executor, enactor, input, args, registers, db, percentRaw, percentEvaluated, out string bound, out bool argumentsEvaluated);
         if (string.IsNullOrWhiteSpace(bound))
             return new CommandContext { Executor = executor, Enactor = enactor };
         var context = Parse(executor, bound, enactor);
+        context.PercentRaw = percentRaw ?? context.RawCommand;
+        context.PercentEvaluated = percentEvaluated ?? context.PercentRaw;
+        context.ArgumentsEvaluated = argumentsEvaluated;
         context.PositionalArgs = args;
         if (evalCtx != null)
         {
@@ -88,8 +91,9 @@ public class CommandDispatcher
         return Run(context, db, true, evaluateArguments: false);
     }
 
-    private EvaluationContext? BindQueuedCommand(Dbref executor, Dbref enactor, string input, string[]? args, IReadOnlyDictionary<string, string>? registers, ObjectDatabase db, out string bound)
+    private EvaluationContext? BindQueuedCommand(Dbref executor, Dbref enactor, string input, string[]? args, IReadOnlyDictionary<string, string>? registers, ObjectDatabase db, string? percentRaw, string? percentEvaluated, out string bound, out bool argumentsEvaluated)
     {
+        argumentsEvaluated = false;
         if (_evaluator == null)
         {
             bound = input;
@@ -100,6 +104,7 @@ public class CommandDispatcher
             enactor,
             location: db.GetObject(executor)?.Location ?? Dbref.Nothing,
             args: args);
+        ctx.UseCommand(percentRaw ?? input, percentEvaluated ?? percentRaw ?? input);
         if (registers != null)
         {
             foreach (var register in registers)
@@ -116,10 +121,12 @@ public class CommandDispatcher
             string head = _evaluator.Evaluate(input.Substring(0, argEqIndex), ctx);
             string tail = _evaluator.Evaluate(input.Substring(argEqIndex + 1), ctx);
             bound = head + "=" + tail;
+            argumentsEvaluated = true;
         }
         else
         {
             bound = _evaluator.Evaluate(input, ctx);
+            argumentsEvaluated = true;
         }
         return ctx;
     }
@@ -241,6 +248,7 @@ public class CommandDispatcher
             caller: context.Executor,
             location: db.GetObject(context.Executor)?.Location ?? Dbref.Nothing,
             args: context.PositionalArgs);
+        evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
         foreach (var register in context.Registers)
             evalCtx.SetRegister(register.Key, register.Value);
         string result = _evaluator.Evaluate(text, evalCtx);
@@ -258,6 +266,12 @@ public class CommandDispatcher
     {
         Dbref executor = context.Executor;
         string input = context.RawCommand;
+        bool inheritedPercent = context.PercentRaw.Length > 0;
+        if (!inheritedPercent)
+        {
+            context.PercentRaw = context.RawCommand;
+            context.PercentEvaluated = context.RawCommand;
+        }
         if (string.IsNullOrEmpty(context.CommandName))
         {
             return context;
@@ -275,6 +289,8 @@ public class CommandDispatcher
                     return context;
                 if (evaluateArguments)
                     EvaluateCommandArguments(context, db, RightSideStaysLiteral(canonical) || RightSideStaysLiteral(context.CommandName));
+                if (!inheritedPercent)
+                    context.PercentEvaluated = EvaluatedCommandLine(context);
                 if (hooks && !Catalog.Prepare(this, canonical, context, db))
                     return context;
 
@@ -683,7 +699,7 @@ public class CommandDispatcher
                 || _commandTable.Lookup(cmdHead).Status == CommandLookupStatus.Found;
             if (isCommand)
             {
-                var subCtx = DispatchQueued(listener.Id, piece, db, enactor.Id, captures);
+                var subCtx = DispatchQueued(listener.Id, piece, db, enactor.Id, captures, context.Registers, context.PercentRaw, context.PercentEvaluated);
                 foreach (var note in subCtx.TargetedNotifications) context.TargetedNotifications.Add(note);
                 if (listener.Id == enactor.Id)
                 {
@@ -697,6 +713,7 @@ public class CommandDispatcher
             else if (_evaluator != null)
             {
                 var evalCtx = new EvaluationContext(listener.Id, enactor.Id, location: listener.Location, args: captures);
+                evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
                 string evaluated = _evaluator.Evaluate(piece, evalCtx);
                 if (!string.IsNullOrWhiteSpace(evaluated))
                 {
@@ -756,6 +773,17 @@ public class CommandDispatcher
         }
 
         return true;
+    }
+
+    private static string EvaluatedCommandLine(CommandContext context)
+    {
+        string switches = context.Switches.Count == 0
+            ? string.Empty
+            : "/" + string.Join('/', context.Switches);
+        string head = context.CommandName + switches;
+        if (context.Arguments.Length == 0 && !context.HasEquals)
+            return head;
+        return head + " " + context.Arguments;
     }
 
     public static CommandContext Parse(Dbref executor, string input, Dbref? enactor = null)

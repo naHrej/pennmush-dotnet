@@ -391,6 +391,7 @@ public static class DbFunctions
         if (reg.Evaluator != null)
         {
             var childCtx = ctx.CreateChildContext(obj.Id, ctx.Executor, ufunArgs);
+            childCtx.CurrentAttribute = $"{obj.Id}/{attrName}";
             if (!childCtx.PushCall(obj.Id, attrName))
             {
                 return MushError.RecursionCycleDetected.Text();
