@@ -248,13 +248,12 @@ public static class DbFunctions
         if (obj == null)
             return plain;
 
-        string styled = FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx.Executor, ctx.Executor, plain);
-        string? formatted = FormatAttributes.Evaluate(
+        string styled = FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx, plain);
+        string? formatted = FormatAttributes.EvaluateContinuing(
             reg.Database,
             reg.Evaluator,
             obj,
-            ctx.Executor,
-            ctx.Executor,
+            ctx,
             "NAMEFORMAT",
             obj.Id.ToString(),
             styled);
@@ -271,7 +270,7 @@ public static class DbFunctions
         if (obj == null)
             return plain;
 
-        return FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx.Executor, ctx.Executor, plain);
+        return FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx, plain);
     }
 
     public static string Get(FunctionRegistry reg, EvaluationContext ctx, string[] args)

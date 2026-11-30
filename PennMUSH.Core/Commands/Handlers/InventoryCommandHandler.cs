@@ -34,7 +34,7 @@ public class InventoryCommandHandler : ICommandHandler
             _evaluator,
             execObj,
             execObj.Id,
-            execObj.Id,
+            context.Enactor,
             "INVFORMAT",
             string.Join(' ', carried.Select(item => item.Id.ToString())),
             string.Join('|', carried.Select(item => StyledName(context, db, execObj, item))));
@@ -68,5 +68,5 @@ public class InventoryCommandHandler : ICommandHandler
     }
 
     private string StyledName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject item)
-        => FormatAttributes.StyledName(db, _evaluator, item, viewer.Id, viewer.Id, item.Name, context);
+        => FormatAttributes.StyledName(db, _evaluator, item, viewer.Id, context.Enactor, item.Name, context);
 }
