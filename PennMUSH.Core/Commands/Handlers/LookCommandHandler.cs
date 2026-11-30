@@ -276,7 +276,7 @@ public class LookCommandHandler : ICommandHandler
         var attr = host.GetAttribute(name, db);
         if (attr == null || string.IsNullOrWhiteSpace(attr.Value))
             return null;
-        string? text = FormatAttributes.Evaluate(db, _evaluator, host, viewer.Id, viewer.Id, name, context, args);
+        string? text = FormatAttributes.Evaluate(db, _evaluator, host, viewer.Id, context.Enactor, name, context, args);
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
@@ -289,7 +289,7 @@ public class LookCommandHandler : ICommandHandler
         if (_evaluator == null)
             return attr.Value;
 
-        var evalCtx = new EvaluationContext(obj.Id, viewer.Id, caller: viewer.Id, location: obj.Location);
+        var evalCtx = new EvaluationContext(obj.Id, context.Enactor, caller: viewer.Id, location: obj.Location);
         evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
         evalCtx.CurrentAttribute = $"{obj.Id}/{name}";
         var text = _evaluator.Evaluate(attr.Value, evalCtx);
@@ -348,5 +348,5 @@ public class LookCommandHandler : ICommandHandler
     }
 
     private string StyledName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject obj)
-        => FormatAttributes.StyledName(db, _evaluator, obj, viewer.Id, viewer.Id, VisibleName(obj), context);
+        => FormatAttributes.StyledName(db, _evaluator, obj, viewer.Id, context.Enactor, VisibleName(obj), context);
 }

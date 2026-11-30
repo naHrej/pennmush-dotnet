@@ -45,6 +45,53 @@ public static class FormatAttributes
             return value;
         }
 
+        var ctx = new EvaluationContext(
+            host.Id,
+            enactor,
+            caller: executor,
+            location: host.Location,
+            args: args);
+        if (command != null)
+            ctx.UseCommand(command.PercentRaw, command.PercentEvaluated);
+        return EvaluatePrepared(evaluator, host, name, attr.Value ?? string.Empty, ctx);
+    }
+
+    /// <summary>
+    /// Evaluate an attribute as part of the current chain. %# stays the
+    /// original enactor. %! becomes the object the attribute is on. %@ becomes
+    /// the object that was executing when this call was made.
+    /// </summary>
+    public static string? EvaluateContinuing(
+        ObjectDatabase db,
+        ExpressionEvaluator? evaluator,
+        MUSHObject host,
+        EvaluationContext parent,
+        string name,
+        params string[] args)
+    {
+        var attr = host.GetAttribute(name, db);
+        if (attr == null)
+            return null;
+
+        if (evaluator == null)
+        {
+            string value = attr.Value ?? string.Empty;
+            for (int i = 0; i < args.Length && i < 10; i++)
+                value = value.Replace("%" + i, args[i] ?? string.Empty, StringComparison.Ordinal);
+            return value;
+        }
+
+        var ctx = parent.CreateChildContext(host.Id, parent.Executor, args) with { Location = host.Location };
+        return EvaluatePrepared(evaluator, host, name, attr.Value ?? string.Empty, ctx);
+    }
+
+    private static string? EvaluatePrepared(
+        ExpressionEvaluator evaluator,
+        MUSHObject host,
+        string name,
+        string value,
+        EvaluationContext ctx)
+    {
         // Each (object, attribute) evaluation is a node. Calling nameformat()
         // or namestyle() walks an edge to that object's attribute. A repeat of
         // a node already on the stack is a cycle, so the call contributes
@@ -62,18 +109,8 @@ public static class FormatAttributes
 
         try
         {
-            // %! is the object the attribute is on. The caller and the enactor
-            // are the object that caused this evaluation.
-            var ctx = new EvaluationContext(
-                host.Id,
-                enactor,
-                caller: executor,
-                location: host.Location,
-                args: args);
             ctx.CurrentAttribute = $"{host.Id}/{name}";
-            if (command != null)
-                ctx.UseCommand(command.PercentRaw, command.PercentEvaluated);
-            return evaluator.Evaluate(attr.Value ?? string.Empty, ctx);
+            return evaluator.Evaluate(value, ctx);
         }
         finally
         {
@@ -94,6 +131,17 @@ public static class FormatAttributes
         CommandContext? command = null)
     {
         string? styled = Evaluate(db, evaluator, host, executor, enactor, "NAMESTYLE", command, host.Id.ToString(), plain);
+        return string.IsNullOrWhiteSpace(styled) ? plain : styled;
+    }
+
+    public static string StyledName(
+        ObjectDatabase db,
+        ExpressionEvaluator? evaluator,
+        MUSHObject host,
+        EvaluationContext parent,
+        string plain)
+    {
+        string? styled = EvaluateContinuing(db, evaluator, host, parent, "NAMESTYLE", host.Id.ToString(), plain);
         return string.IsNullOrWhiteSpace(styled) ? plain : styled;
     }
 

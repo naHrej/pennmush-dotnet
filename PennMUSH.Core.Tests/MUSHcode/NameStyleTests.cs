@@ -108,4 +108,23 @@ public class NameStyleTests
         other.SetAttribute("NAMEFORMAT", "B:[namestyle(" + badge.Id + ")]", god.Id);
         Assert.Equal("A:B:Badge", evaluator.Evaluate("[namestyle(" + badge.Id + ")]", ctx));
     }
+
+    [Fact]
+    public void NameStyle_KeepsTheOriginalEnactor()
+    {
+        var db = new ObjectDatabase();
+        var room = db.CreateObject("Hall", ObjectType.Room, new Dbref(1));
+        var looker = db.CreateObject("Ada", ObjectType.Player, new Dbref(1));
+        looker.SetAttribute("NAMESTYLE", "%#/%!", looker.Id);
+        room.SetAttribute("NAMEFORMAT", "[namestyle(" + looker.Id + ")]", looker.Id);
+
+        var registry = new FunctionRegistry(db);
+        var evaluator = new ExpressionEvaluator(registry.Dispatch, db);
+        registry.Evaluator = evaluator;
+        var ctx = new EvaluationContext(executor: room.Id, enactor: looker.Id, caller: looker.Id, location: room.Id);
+
+        string expected = looker.Id + "/" + looker.Id;
+        Assert.Equal(expected, evaluator.Evaluate("[namestyle(" + looker.Id + ")]", ctx));
+        Assert.Equal(expected, evaluator.Evaluate("[nameformat(" + room.Id + ")]", ctx));
+    }
 }
