@@ -521,11 +521,6 @@ public class ObjectDatabase
             return GetObject(new Dbref(id));
         }
 
-        if (int.TryParse(search, out int plainId))
-        {
-            return GetObject(new Dbref(plainId));
-        }
-
         // 1. Check contents of current room (other players, objects)
         if (execObj != null && execObj.Location.IsValid)
         {
