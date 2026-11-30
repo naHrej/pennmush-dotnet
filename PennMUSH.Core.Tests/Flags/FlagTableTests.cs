@@ -192,6 +192,14 @@ public class FlagTableTests
         Assert.Contains("S", flagsResult);  // Sticky
         Assert.Contains("X", flagsResult);  // Safe
 
+        _db.SetConnected(_god.Id, true);
+        Assert.Equal("1", evaluator.Evaluate($"[hasflag({_god.Id}, connected)]", ctx));
+        Assert.Equal("1", evaluator.Evaluate($"[hasflag({_god.Id}, c)]", ctx));
+        Assert.Contains("c", evaluator.Evaluate($"[flags({_god.Id})]", ctx));
+        Assert.Contains("CONNECTED", evaluator.Evaluate($"[lflags({_god.Id})]", ctx));
+        _db.SetConnected(_god.Id, false);
+        Assert.Equal("0", evaluator.Evaluate($"[hasflag({_god.Id}, connected)]", ctx));
+
         // lflags
         var lflagsResult = evaluator.Evaluate($"[lflags({_thing.Id})]", ctx);
         Assert.Contains("SAFE", lflagsResult);

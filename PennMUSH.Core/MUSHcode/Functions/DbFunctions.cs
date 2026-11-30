@@ -441,15 +441,29 @@ public static class DbFunctions
             if (letter == 'E' && obj.Type == ObjectType.Exit) return "1";
 
             var def = FlagTable.FindFlagByLetter(letter, obj.Type);
-            if (def != null && obj.HasFlag(def.Name)) return "1";
+            if (def != null && HasVisibleFlag(reg, obj, def)) return "1";
         }
         else
         {
             var def = FlagTable.FindFlag(flagQuery);
-            if (def != null && obj.HasFlag(def.Name)) return "1";
+            if (def != null && HasVisibleFlag(reg, obj, def)) return "1";
         }
 
         return "0";
+    }
+
+    private static bool HasVisibleFlag(FunctionRegistry reg, MUSHObject obj, FlagDefinition def)
+        => def.Name.Equals("CONNECTED", StringComparison.OrdinalIgnoreCase)
+            ? obj.Type == ObjectType.Player && reg.Database != null && reg.Database.IsConnected(obj.Id)
+            : obj.HasFlag(def.Name);
+
+    private static IEnumerable<string> VisibleFlagNames(FunctionRegistry reg, MUSHObject obj)
+    {
+        foreach (string name in obj.Flags.Select(FlagTable.DisplayName))
+            yield return name;
+        if (obj.Type == ObjectType.Player && reg.Database != null && reg.Database.IsConnected(obj.Id)
+            && !obj.HasFlag("CONNECTED"))
+            yield return "CONNECTED";
     }
 
     public static string HasPowerFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)
@@ -494,7 +508,7 @@ public static class DbFunctions
             _ => '?'
         });
 
-        foreach (var flagName in obj.Flags.Select(FlagTable.DisplayName).OrderBy(f => f))
+        foreach (var flagName in VisibleFlagNames(reg, obj).OrderBy(f => f))
         {
             var def = FlagTable.FindFlag(flagName) ?? FlagTable.FindFlagByInternalName(flagName);
             if (def != null && def.Letter != '\0')
@@ -511,7 +525,7 @@ public static class DbFunctions
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
 
-        return string.Join(" ", obj.Flags.Select(FlagTable.DisplayName).OrderBy(f => f));
+        return string.Join(" ", VisibleFlagNames(reg, obj).OrderBy(f => f));
     }
 
     public static string PowersFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)

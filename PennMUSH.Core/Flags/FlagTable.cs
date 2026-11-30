@@ -39,6 +39,7 @@ public static class FlagTable
         RegisterFlag(new FlagDefinition { Name = "HALT", Letter = 'h', TargetType = ObjectType.None, Permissions = FlagPrivileges.Any, NegatePermissions = FlagPrivileges.Any });
         RegisterFlag(new FlagDefinition { Name = "NO_COMMAND", Letter = 'n', TargetType = ObjectType.None, Permissions = FlagPrivileges.Any, NegatePermissions = FlagPrivileges.Any });
         RegisterFlag(new FlagDefinition { Name = "LIGHT", Letter = 'l', TargetType = ObjectType.None, Permissions = FlagPrivileges.Any, NegatePermissions = FlagPrivileges.Any });
+        RegisterFlag(new FlagDefinition { Name = "CONNECTED", Letter = 'c', TargetType = ObjectType.Player, Permissions = FlagPrivileges.Internal, NegatePermissions = FlagPrivileges.Internal });
         RegisterFlag(new FlagDefinition { Name = "ROYALTY", Letter = 'r', TargetType = ObjectType.None, Permissions = FlagPrivileges.Royalty | FlagPrivileges.Inherit | FlagPrivileges.Log, NegatePermissions = FlagPrivileges.Royalty | FlagPrivileges.Inherit });
         RegisterFlag(new FlagDefinition { Name = "TRANSPARENT", Letter = 't', TargetType = ObjectType.None, Permissions = FlagPrivileges.Any, NegatePermissions = FlagPrivileges.Any });
         RegisterFlag(new FlagDefinition { Name = "VERBOSE", Letter = 'v', TargetType = ObjectType.None, Permissions = FlagPrivileges.Any, NegatePermissions = FlagPrivileges.Any });
