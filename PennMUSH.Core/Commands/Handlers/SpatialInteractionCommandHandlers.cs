@@ -203,7 +203,7 @@ public class GiveCommandHandler : ICommandHandler
 
             if (!execObj.IsWizard && execObj.Pennies < pennies)
             {
-                context.Notify(Feedback.YouDontHaveThatManyPennies);
+                context.Notify($"You don't have that many {db.MoneyPlural.ToLowerInvariant()} to give.");
                 return false;
             }
 
@@ -329,7 +329,7 @@ public class ExamineCommandHandler : ICommandHandler
                 sb.AppendLine(desc.Value);
         }
 
-        sb.AppendLine($"Owner: {FormatRef(target.Owner)}  Zone: {FormatRef(target.Zone)}  Pennies: {target.Pennies}");
+        sb.AppendLine($"Owner: {FormatRef(target.Owner)}  Zone: {FormatRef(target.Zone)}  {db.MoneyPlural}: {target.Pennies}");
         sb.AppendLine($"Parent: {FormatRef(target.Parent)}");
 
         foreach (var l in target.Locks)
