@@ -234,7 +234,7 @@ public class LookCommandHandler : ICommandHandler
                 place,
                 formatName,
                 string.Join(' ', visible.Select(item => item.Id.ToString())),
-                string.Join('|', visible.Select(VisibleName)));
+                string.Join('|', visible.Select(item => StyledName(context, db, viewer, item))));
             if (formatted != null)
             {
                 Tell(context, viewer.Id, formatted);
@@ -247,18 +247,18 @@ public class LookCommandHandler : ICommandHandler
 
         var lines = new List<string> { header };
         foreach (var item in visible)
-            lines.Add("  " + VisibleName(item));
+            lines.Add("  " + StyledName(context, db, viewer, item));
         TellWrapped(context, viewer.Id, string.Join("\n", lines), contents ? "contents" : "exits");
     }
 
     private void TellName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject obj)
     {
-        string plain = VisibleName(obj);
-        string? format = FormatIfSet(context, db, viewer, obj, "NAMEFORMAT", obj.Id.ToString(), plain);
+        string styled = StyledName(context, db, viewer, obj);
+        string? format = FormatIfSet(context, db, viewer, obj, "NAMEFORMAT", obj.Id.ToString(), styled);
         if (format != null)
             Tell(context, viewer.Id, format);
         else
-            TellWrapped(context, viewer.Id, plain, "name");
+            TellWrapped(context, viewer.Id, styled, "name");
     }
 
     private void TellDescription(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject host, string bodyName, string formatName, string? fallback)
@@ -346,4 +346,7 @@ public class LookCommandHandler : ICommandHandler
         int semi = obj.Name.IndexOf(';');
         return semi > 0 ? obj.Name[..semi] : obj.Name;
     }
+
+    private string StyledName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject obj)
+        => FormatAttributes.StyledName(db, _evaluator, obj, viewer.Id, viewer.Id, VisibleName(obj), context);
 }

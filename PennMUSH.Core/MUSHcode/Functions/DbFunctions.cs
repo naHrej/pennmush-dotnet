@@ -22,6 +22,7 @@ public static class DbFunctions
     {
         registry.Register("NAME", (ctx, args) => Name(registry, ctx, args));
         registry.Register("NAMEFORMAT", (ctx, args) => NameFormat(registry, ctx, args));
+        registry.Register("NAMESTYLE", (ctx, args) => NameStyle(registry, ctx, args));
         registry.Register("NAMELIST", (ctx, args) => NameListFunc(registry, ctx, args));
         registry.Register("NAMEGRAB", (ctx, args) => NameGrabFunc(registry, ctx, args, all: false));
         registry.Register("NAMEGRABALL", (ctx, args) => NameGrabFunc(registry, ctx, args, all: true));
@@ -247,6 +248,7 @@ public static class DbFunctions
         if (obj == null)
             return plain;
 
+        string styled = FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx.Executor, ctx.Executor, plain);
         string? formatted = FormatAttributes.Evaluate(
             reg.Database,
             reg.Evaluator,
@@ -255,8 +257,21 @@ public static class DbFunctions
             ctx.Executor,
             "NAMEFORMAT",
             obj.Id.ToString(),
-            plain);
-        return string.IsNullOrWhiteSpace(formatted) ? plain : formatted;
+            styled);
+        return string.IsNullOrWhiteSpace(formatted) ? styled : formatted;
+    }
+
+    public static string NameStyle(FunctionRegistry reg, EvaluationContext ctx, string[] args)
+    {
+        string plain = Name(reg, ctx, args);
+        if (args.Length == 0 || reg.Database == null || plain == MushError.NoMatch.Text())
+            return plain;
+
+        var obj = ResolveObj(reg, ctx, args[0]);
+        if (obj == null)
+            return plain;
+
+        return FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx.Executor, ctx.Executor, plain);
     }
 
     public static string Get(FunctionRegistry reg, EvaluationContext ctx, string[] args)

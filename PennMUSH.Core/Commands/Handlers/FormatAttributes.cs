@@ -45,7 +45,10 @@ public static class FormatAttributes
             return value;
         }
 
-        // Guard against self-recursive format attribute evaluation (e.g. NAMEFORMAT calling nameformat(%!))
+        // Each (object, attribute) evaluation is a node. Calling nameformat()
+        // or namestyle() walks an edge to that object's attribute. A repeat of
+        // a node already on the stack is a cycle, so the call contributes
+        // nothing and the caller keeps the name it already has.
         var active = _activeFormatCalls.Value;
         if (active == null)
         {
@@ -76,6 +79,22 @@ public static class FormatAttributes
         {
             active.Remove(callKey);
         }
+    }
+
+    /// <summary>
+    /// The name after NAMESTYLE. A missing or blank result leaves the plain name.
+    /// </summary>
+    public static string StyledName(
+        ObjectDatabase db,
+        ExpressionEvaluator? evaluator,
+        MUSHObject host,
+        Dbref executor,
+        Dbref enactor,
+        string plain,
+        CommandContext? command = null)
+    {
+        string? styled = Evaluate(db, evaluator, host, executor, enactor, "NAMESTYLE", command, host.Id.ToString(), plain);
+        return string.IsNullOrWhiteSpace(styled) ? plain : styled;
     }
 
     public static void DeliverChannel(

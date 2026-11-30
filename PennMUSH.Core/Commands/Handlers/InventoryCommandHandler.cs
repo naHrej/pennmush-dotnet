@@ -37,7 +37,7 @@ public class InventoryCommandHandler : ICommandHandler
             execObj.Id,
             "INVFORMAT",
             string.Join(' ', carried.Select(item => item.Id.ToString())),
-            string.Join('|', carried.Select(item => item.Name)));
+            string.Join('|', carried.Select(item => StyledName(context, db, execObj, item))));
         if (formatted != null)
         {
             if (!string.IsNullOrWhiteSpace(formatted))
@@ -48,7 +48,7 @@ public class InventoryCommandHandler : ICommandHandler
         var items = new List<string>();
         foreach (var item in carried)
         {
-            items.Add(item.Name);
+            items.Add(StyledName(context, db, execObj, item));
         }
 
         if (items.Count == 0)
@@ -66,4 +66,7 @@ public class InventoryCommandHandler : ICommandHandler
 
         return true;
     }
+
+    private string StyledName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject item)
+        => FormatAttributes.StyledName(db, _evaluator, item, viewer.Id, viewer.Id, item.Name, context);
 }
