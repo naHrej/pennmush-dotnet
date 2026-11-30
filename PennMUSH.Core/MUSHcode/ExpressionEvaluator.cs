@@ -3,6 +3,7 @@ namespace PennMUSH.Core.MUSHcode;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading;
 using PennMUSH.Core.Database;
 using PennMUSH.Core.Entities;
 using PennMUSH.Core.Types;
@@ -11,6 +12,9 @@ public delegate string FunctionDispatcher(string functionName, EvaluationContext
 
 public class ExpressionEvaluator
 {
+    private const int MaxGlobalEvalDepth = 250;
+    private static readonly AsyncLocal<int> _activeEvalDepth = new();
+
     private readonly FunctionDispatcher? _functionDispatcher;
     private readonly ObjectDatabase? _database;
 
@@ -28,6 +32,23 @@ public class ExpressionEvaluator
         if (string.IsNullOrEmpty(expression))
             return string.Empty;
 
+        int depth = _activeEvalDepth.Value;
+        if (depth >= MaxGlobalEvalDepth)
+            return MushError.FunctionRecursionLimitExceeded.Text();
+
+        _activeEvalDepth.Value = depth + 1;
+        try
+        {
+            return EvaluateCore(expression, context);
+        }
+        finally
+        {
+            _activeEvalDepth.Value = depth;
+        }
+    }
+
+    private string EvaluateCore(string expression, EvaluationContext context)
+    {
         if (!context.CheckExecutionBudget(out string? budgetError))
             return budgetError ?? MushError.ExecutionHalted.Text();
 
