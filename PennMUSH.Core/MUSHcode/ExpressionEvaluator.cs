@@ -177,6 +177,11 @@ public class ExpressionEvaluator
                         sb.Append((char)37);
                         i += 2;
                     }
+                    else if (next == ' ')
+                    {
+                        sb.Append("% ");
+                        i += 2;
+                    }
                     else if (next == (char)114 || next == (char)82) // %r, %R
                     {
                         sb.Append((char)10);
@@ -217,6 +222,21 @@ public class ExpressionEvaluator
                         sb.Append(context.GetArgument(next - (char)48));
                         i += 2;
                     }
+                    else if (next is 'c' or 'C')
+                    {
+                        sb.Append(ApplyLeadingCase(context.CommandRaw, char.IsUpper(next)));
+                        i += 2;
+                    }
+                    else if (next is 'u' or 'U')
+                    {
+                        sb.Append(ApplyLeadingCase(context.CommandEvaluated, char.IsUpper(next)));
+                        i += 2;
+                    }
+                    else if (next == '=')
+                    {
+                        sb.Append(context.CurrentAttribute);
+                        i += 2;
+                    }
                     else if ((next == 'i' || next == 'I') && i + 2 < expression.Length)
                     {
                         char levelChar = expression[i + 2];
@@ -238,6 +258,12 @@ public class ExpressionEvaluator
                             sb.Append(next);
                             i += 2;
                         }
+                    }
+                    else if ((next == '$') && i + 2 < expression.Length)
+                    {
+                        char levelChar = expression[i + 2];
+                        sb.Append(SwitchText(context, levelChar));
+                        i += 3;
                     }
                     else if (next == (char)113 || next == (char)81) // %q, %Q
                     {
@@ -476,6 +502,9 @@ public class ExpressionEvaluator
             case '+':
                 value = context.Arguments.Length.ToString();
                 return true;
+            case '~':
+                value = AccentedEnactorName(context);
+                return true;
             case '?':
                 value = $"{context.InvocationCount} {context.RecursionDepth}";
                 return true;
@@ -495,6 +524,33 @@ public class ExpressionEvaluator
     private string EnactorName(EvaluationContext context)
     {
         return FindObject(context.Enactor)?.Name ?? MushError.Nothing.Text();
+    }
+
+    private string AccentedEnactorName(EvaluationContext context)
+    {
+        var obj = FindObject(context.Enactor);
+        if (obj == null)
+            return MushError.Nothing.Text();
+        string accent = obj.GetAttribute("NAMEACCENT", _database)?.Value ?? string.Empty;
+        if (accent.Length == 0 || accent.Length != obj.Name.Length)
+            return obj.Name;
+        return Functions.TextFormatFunctions.AccentFunc(context, [obj.Name, accent]);
+    }
+
+    private static string SwitchText(EvaluationContext context, char levelChar)
+    {
+        if (context.SwitchStack.Count == 0)
+            return MushError.OutOfRange.Text();
+        int level;
+        if (levelChar is 'l' or 'L')
+            level = context.SwitchStack.Count - 1;
+        else if (char.IsDigit(levelChar))
+            level = levelChar - '0';
+        else
+            return MushError.ArgumentMustBeInteger.Text();
+        if (level < 0 || level >= context.SwitchStack.Count)
+            return MushError.OutOfRange.Text();
+        return context.SwitchStack[^(level + 1)];
     }
 
     private string EnactorMoniker(EvaluationContext context)

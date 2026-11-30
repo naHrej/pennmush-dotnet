@@ -34,6 +34,7 @@ public class SwitchCommandHandler : ICommandHandler
         if (_evaluator != null)
         {
             var evalCtx = new EvaluationContext(context.Executor, context.Enactor, args: context.PositionalArgs);
+            evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
             foreach (var register in context.Registers)
                 evalCtx.SetRegister(register.Key, register.Value);
             expr = _evaluator.Evaluate(expr, evalCtx);
@@ -78,7 +79,7 @@ public class SwitchCommandHandler : ICommandHandler
         string body = StripOuterBraces(action.Trim());
         foreach (string piece in IncludeCommandHandler.SplitCommands(body))
         {
-            var res = _dispatcher.DispatchQueued(executor, piece, db, parentContext.Enactor, parentContext.PositionalArgs, parentContext.Registers);
+            var res = _dispatcher.DispatchQueued(executor, piece, db, parentContext.Enactor, parentContext.PositionalArgs, parentContext.Registers, parentContext.PercentRaw, parentContext.PercentEvaluated);
             foreach (var register in res.Registers)
                 parentContext.Registers[register.Key] = register.Value;
             foreach (var note in res.TargetedNotifications) parentContext.TargetedNotifications.Add(note);
@@ -160,6 +161,7 @@ public class DolistCommandHandler : ICommandHandler
         if (_evaluator != null)
         {
             var evalCtx = new EvaluationContext(context.Executor, context.Enactor, args: context.PositionalArgs);
+            evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
             foreach (var register in context.Registers)
                 evalCtx.SetRegister(register.Key, register.Value);
             rawList = _evaluator.Evaluate(rawList, evalCtx);
@@ -179,7 +181,7 @@ public class DolistCommandHandler : ICommandHandler
 
             foreach (string piece in IncludeCommandHandler.SplitCommands(substituted))
             {
-                var res = _dispatcher.DispatchQueued(context.Executor, piece, db, context.Enactor, context.PositionalArgs, context.Registers);
+                var res = _dispatcher.DispatchQueued(context.Executor, piece, db, context.Enactor, context.PositionalArgs, context.Registers, context.PercentRaw, context.PercentEvaluated);
                 foreach (var register in res.Registers)
                     context.Registers[register.Key] = register.Value;
                 foreach (var note in res.TargetedNotifications) context.TargetedNotifications.Add(note);
@@ -244,6 +246,8 @@ public class TriggerCommandHandler : ICommandHandler
         if (_evaluator != null)
         {
             var evalCtx = new EvaluationContext(target.Id, context.Executor, location: target.Location, args: args);
+            evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
+            evalCtx.CurrentAttribute = $"{target.Id}/{attrName}";
             code = _evaluator.Evaluate(code, evalCtx);
         }
 
@@ -311,7 +315,7 @@ public class ForceCommandHandler : ICommandHandler
             return false;
         }
 
-        var res = _dispatcher.DispatchQueued(target.Id, context.RightArg.Trim(), db, context.Executor, context.PositionalArgs, context.Registers);
+        var res = _dispatcher.DispatchQueued(target.Id, context.RightArg.Trim(), db, context.Executor, context.PositionalArgs, context.Registers, context.PercentRaw, context.PercentEvaluated);
         foreach (var note in res.TargetedNotifications) context.TargetedNotifications.Add(note);
         foreach (var note in res.Notifications) context.Notifications.Add(note);
         return true;
@@ -346,6 +350,7 @@ public class IfElseCommandHandler : ICommandHandler
         if (_evaluator != null)
         {
             var evalCtx = new EvaluationContext(context.Executor, context.Enactor);
+            evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
             cond = _evaluator.Evaluate(cond, evalCtx);
         }
 

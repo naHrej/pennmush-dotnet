@@ -100,15 +100,15 @@ public class LookCommandHandler : ICommandHandler
             if (place.Type == ObjectType.Room)
             {
                 TellDescription(context, db, viewer, place, "DESCRIBE", "DESCFORMAT", null);
-                TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "ODESCRIBE"));
+                TellOthers(context, place.Id, viewer.Id, EvalAttr(context, place, viewer, "ODESCRIBE"));
             }
             else
             {
-                var inside = EvalAttr(place, viewer, "IDESCRIBE");
+                var inside = EvalAttr(context, place, viewer, "IDESCRIBE");
                 if (inside != null)
                 {
                     TellDescription(context, db, viewer, place, "IDESCRIBE", "IDESCFORMAT", null);
-                    TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "OIDESCRIBE"));
+                    TellOthers(context, place.Id, viewer.Id, EvalAttr(context, place, viewer, "OIDESCRIBE"));
                 }
                 else if (place.GetAttribute("IDESCFORMAT") != null)
                 {
@@ -117,7 +117,7 @@ public class LookCommandHandler : ICommandHandler
                 else
                 {
                     TellDescription(context, db, viewer, place, "DESCRIBE", "DESCFORMAT", null);
-                    TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "ODESCRIBE"));
+                    TellOthers(context, place.Id, viewer.Id, EvalAttr(context, place, viewer, "ODESCRIBE"));
                 }
             }
         }
@@ -127,17 +127,17 @@ public class LookCommandHandler : ICommandHandler
             bool allowed = place.EvalLock(LockType.Basic, viewer.Id, db);
             if (kind == LookKind.Automatic && viewer.HasFlag("TERSE"))
             {
-                TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, allowed ? "OSUCCESS" : "OFAILURE"));
+                TellOthers(context, place.Id, viewer.Id, EvalAttr(context, place, viewer, allowed ? "OSUCCESS" : "OFAILURE"));
             }
             else if (allowed)
             {
-                TellWrapped(context, viewer.Id, EvalAttr(place, viewer, "SUCCESS"), "success");
-                TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "OSUCCESS"));
+                TellWrapped(context, viewer.Id, EvalAttr(context, place, viewer, "SUCCESS"), "success");
+                TellOthers(context, place.Id, viewer.Id, EvalAttr(context, place, viewer, "OSUCCESS"));
             }
             else
             {
-                TellWrapped(context, viewer.Id, EvalAttr(place, viewer, "FAILURE"), "fail");
-                TellOthers(context, place.Id, viewer.Id, EvalAttr(place, viewer, "OFAILURE"));
+                TellWrapped(context, viewer.Id, EvalAttr(context, place, viewer, "FAILURE"), "fail");
+                TellOthers(context, place.Id, viewer.Id, EvalAttr(context, place, viewer, "OFAILURE"));
             }
         }
 
@@ -152,7 +152,7 @@ public class LookCommandHandler : ICommandHandler
         BeginHtmlLook(db, viewer, target);
         TellWrapped(context, viewer.Id, VisibleName(target), "name");
         TellDescription(context, db, viewer, target, "DESCRIBE", "DESCFORMAT", "You see nothing special.");
-        TellOthers(context, target.Location, viewer.Id, EvalAttr(target, viewer, "ODESCRIBE"));
+        TellOthers(context, target.Location, viewer.Id, EvalAttr(context, target, viewer, "ODESCRIBE"));
 
         if ((target.Type == ObjectType.Thing || target.Type == ObjectType.Player) && !target.HasFlag("OPAQUE"))
             ShowVisible(context, db, viewer, target, "Carrying:", contents: true, formatName: "CONFORMAT");
@@ -228,6 +228,7 @@ public class LookCommandHandler : ICommandHandler
         if (formatName != null)
         {
             string? formatted = FormatIfSet(
+                context,
                 db,
                 viewer,
                 place,
@@ -253,7 +254,7 @@ public class LookCommandHandler : ICommandHandler
     private void TellName(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject obj)
     {
         string plain = VisibleName(obj);
-        string? format = FormatIfSet(db, viewer, obj, "NAMEFORMAT", obj.Id.ToString(), plain);
+        string? format = FormatIfSet(context, db, viewer, obj, "NAMEFORMAT", obj.Id.ToString(), plain);
         if (format != null)
             Tell(context, viewer.Id, format);
         else
@@ -262,24 +263,24 @@ public class LookCommandHandler : ICommandHandler
 
     private void TellDescription(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject host, string bodyName, string formatName, string? fallback)
     {
-        string? body = EvalAttr(host, viewer, bodyName);
-        string? format = FormatIfSet(db, viewer, host, formatName, body ?? string.Empty);
+        string? body = EvalAttr(context, host, viewer, bodyName);
+        string? format = FormatIfSet(context, db, viewer, host, formatName, body ?? string.Empty);
         if (format != null)
             Tell(context, viewer.Id, format);
         else
             TellWrapped(context, viewer.Id, body ?? fallback, "description");
     }
 
-    private string? FormatIfSet(ObjectDatabase db, MUSHObject viewer, MUSHObject host, string name, params string[] args)
+    private string? FormatIfSet(CommandContext context, ObjectDatabase db, MUSHObject viewer, MUSHObject host, string name, params string[] args)
     {
         var attr = host.GetAttribute(name, db);
         if (attr == null || string.IsNullOrWhiteSpace(attr.Value))
             return null;
-        string? text = FormatAttributes.Evaluate(db, _evaluator, host, viewer.Id, viewer.Id, name, args);
+        string? text = FormatAttributes.Evaluate(db, _evaluator, host, viewer.Id, viewer.Id, name, context, args);
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
-    private string? EvalAttr(MUSHObject obj, MUSHObject viewer, string name)
+    private string? EvalAttr(CommandContext context, MUSHObject obj, MUSHObject viewer, string name)
     {
         var attr = obj.GetAttribute(name);
         if (attr == null || string.IsNullOrWhiteSpace(attr.Value))
@@ -289,6 +290,8 @@ public class LookCommandHandler : ICommandHandler
             return attr.Value;
 
         var evalCtx = new EvaluationContext(obj.Id, viewer.Id, caller: viewer.Id, location: obj.Location);
+        evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
+        evalCtx.CurrentAttribute = $"{obj.Id}/{name}";
         var text = _evaluator.Evaluate(attr.Value, evalCtx);
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }

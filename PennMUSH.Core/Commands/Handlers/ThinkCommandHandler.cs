@@ -20,6 +20,7 @@ public class ThinkCommandHandler : ICommandHandler
         if (_evaluator != null && !context.ArgumentsEvaluated)
         {
             var evalCtx = new EvaluationContext(context.Executor, context.Enactor);
+            evalCtx.UseCommand(context.PercentRaw, context.PercentEvaluated);
             string evaluated = _evaluator.Evaluate(input, evalCtx);
             if (evaluated.Length > 0)
                 context.Notify(evaluated);

@@ -21,6 +21,17 @@ public static class FormatAttributes
         Dbref enactor,
         string name,
         params string[] args)
+        => Evaluate(db, evaluator, host, executor, enactor, name, null, args);
+
+    public static string? Evaluate(
+        ObjectDatabase db,
+        ExpressionEvaluator? evaluator,
+        MUSHObject host,
+        Dbref executor,
+        Dbref enactor,
+        string name,
+        CommandContext? command,
+        params string[] args)
     {
         var attr = host.GetAttribute(name, db);
         if (attr == null)
@@ -56,6 +67,9 @@ public static class FormatAttributes
                 caller: executor,
                 location: host.Location,
                 args: args);
+            ctx.CurrentAttribute = $"{host.Id}/{name}";
+            if (command != null)
+                ctx.UseCommand(command.PercentRaw, command.PercentEvaluated);
             return evaluator.Evaluate(attr.Value ?? string.Empty, ctx);
         }
         finally

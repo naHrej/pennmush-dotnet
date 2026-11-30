@@ -19,6 +19,9 @@ namespace PennMUSH.Core.MUSHcode
         public List<string> SwitchStack { get; private set; } = new();
         public bool IterBreakRequested { get; set; }
         public bool NoSideFX { get; set; }
+        public string CommandRaw { get; set; } = string.Empty;
+        public string CommandEvaluated { get; set; } = string.Empty;
+        public string CurrentAttribute { get; set; } = string.Empty;
 
         public int RecursionDepth { get; set; } = 0;
         public int MaxRecursionDepth { get; set; } = 50;
@@ -123,8 +126,17 @@ namespace PennMUSH.Core.MUSHcode
                 RegexCaptures = RegexCaptures != null ? new Dictionary<string, string>(RegexCaptures, StringComparer.Ordinal) : null,
                 CallTrail = new HashSet<string>(CallTrail, StringComparer.OrdinalIgnoreCase),
                 IterStack = new List<(string Text, int Number)>(IterStack),
-                SwitchStack = new List<string>(SwitchStack)
+                SwitchStack = new List<string>(SwitchStack),
+                CommandRaw = CommandRaw,
+                CommandEvaluated = CommandEvaluated,
+                CurrentAttribute = CurrentAttribute
             };
+        }
+
+        public void UseCommand(string raw, string evaluated)
+        {
+            CommandRaw = raw ?? string.Empty;
+            CommandEvaluated = evaluated ?? string.Empty;
         }
     }
 }

@@ -219,6 +219,34 @@ public class EnactorPercentSubstitutionTests
         Assert.Equal("#-1", evaluator.Evaluate("%n", ctx));
         Assert.Equal("#-1", evaluator.Evaluate("%s", ctx));
         Assert.Equal("#-1", evaluator.Evaluate("%:", ctx));
+        Assert.Equal("#-1", evaluator.Evaluate("%~", ctx));
+    }
+
+    [Fact]
+    public void Evaluate_CommandAttributeAndSwitchSubstitutions()
+    {
+        var db = new ObjectDatabase();
+        var ada = db.CreateObject("ada", ObjectType.Player, new Dbref(1));
+        ada.SetAttribute("NAMEACCENT", "'  ", ada.Id);
+        var ctx = new EvaluationContext(executor: ada.Id, enactor: ada.Id);
+        ctx.UseCommand("think [add(1,1)]", "think 2");
+        ctx.CurrentAttribute = ada.Id + "/DESCRIBE";
+        ctx.SwitchStack.Add("outer");
+        ctx.SwitchStack.Add("inner");
+        var evaluator = new ExpressionEvaluator(database: db);
+
+        Assert.Equal("think [add(1,1)]", evaluator.Evaluate("%c", ctx));
+        Assert.Equal("Think [add(1,1)]", evaluator.Evaluate("%C", ctx));
+        Assert.Equal("think 2", evaluator.Evaluate("%u", ctx));
+        Assert.Equal("Think 2", evaluator.Evaluate("%U", ctx));
+        Assert.Equal("% ", evaluator.Evaluate("% ", ctx));
+        Assert.Equal("áda", evaluator.Evaluate("%~", ctx));
+        Assert.Equal(ada.Id + "/DESCRIBE", evaluator.Evaluate("%=", ctx));
+        Assert.Equal("inner", evaluator.Evaluate("%$0", ctx));
+        Assert.Equal("outer", evaluator.Evaluate("%$1", ctx));
+        Assert.Equal("outer", evaluator.Evaluate("%$l", ctx));
+        Assert.Equal("#-1 OUT OF RANGE", evaluator.Evaluate("%$9", ctx));
+        Assert.Equal("#-1 ARGUMENT MUST BE AN INTEGER", evaluator.Evaluate("%$x", ctx));
     }
 }
 

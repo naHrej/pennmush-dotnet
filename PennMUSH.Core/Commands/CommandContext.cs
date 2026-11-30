@@ -9,6 +9,8 @@ public class CommandContext
     public Dbref Executor { get; init; }
     public Dbref Enactor { get; init; }
     public string RawCommand { get; init; } = string.Empty;
+    public string PercentRaw { get; set; } = string.Empty;
+    public string PercentEvaluated { get; set; } = string.Empty;
     public string CommandName { get; init; } = string.Empty;
     public HashSet<string> Switches { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public string Arguments { get; set; } = string.Empty;

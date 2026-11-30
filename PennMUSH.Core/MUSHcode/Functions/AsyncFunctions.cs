@@ -39,6 +39,8 @@ public static class AsyncFunctions
 
         // Capture isolated context for thread execution
         var clonedCtx = new EvaluationContext(ctx.Executor, ctx.Enactor, ctx.Caller, ctx.Location, (string[])ctx.Arguments.Clone());
+        clonedCtx.UseCommand(ctx.CommandRaw, ctx.CommandEvaluated);
+        clonedCtx.CurrentAttribute = ctx.CurrentAttribute;
 
         var queue = reg.Queue ?? _queue;
         Task.Run(() =>
