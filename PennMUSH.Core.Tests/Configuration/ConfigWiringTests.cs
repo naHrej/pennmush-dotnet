@@ -227,6 +227,7 @@ public class ConfigWiringTests
         var dispatcher = new CommandDispatcher();
         dispatcher.Register(new ConfigCommandHandler(cfg), "@config");
         dispatcher.Register(new ScoreCommandHandler(), "score");
+        dispatcher.Register(new ExamineCommandHandler(), "examine");
         dispatcher.Register(new PoorCommandHandler(), "@poor");
         dispatcher.Register(new DbckCommandHandler(), "@dbck");
 
@@ -247,6 +248,7 @@ public class ConfigWiringTests
         dispatcher.Dispatch(god.Id, "@config/set money_singular=Credit", db);
         dispatcher.Dispatch(god.Id, "@config/set money_plural=Credits", db);
         Assert.Contains("You have 1000 credits.", dispatcher.Dispatch(god.Id, "score", db).Notifications);
+        Assert.Contains(dispatcher.Dispatch(god.Id, "examine me", db).Notifications, line => line.Contains("Credits: 1000"));
         Assert.Contains("Set 1 player(s) to 1 credit.", dispatcher.Dispatch(god.Id, "@poor 1", db).Notifications);
         Assert.Contains("You have 1 credit.", dispatcher.Dispatch(god.Id, "score", db).Notifications);
 
