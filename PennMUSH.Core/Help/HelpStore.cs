@@ -79,18 +79,18 @@ public class HelpStore
         if (!Directory.Exists(directoryPath))
             return;
 
-        var hlpFiles = Directory.GetFiles(directoryPath, "*.hlp", SearchOption.AllDirectories);
-        Array.Sort(hlpFiles, StringComparer.OrdinalIgnoreCase);
-        foreach (var file in hlpFiles)
-        {
-            LoadFromFile(file);
-        }
-
         var mdFiles = Directory.GetFiles(directoryPath, "*.md", SearchOption.AllDirectories);
         Array.Sort(mdFiles, StringComparer.OrdinalIgnoreCase);
         foreach (var file in mdFiles)
         {
             LoadFromMarkdownFile(file);
+        }
+
+        var hlpFiles = Directory.GetFiles(directoryPath, "*.hlp", SearchOption.AllDirectories);
+        Array.Sort(hlpFiles, StringComparer.OrdinalIgnoreCase);
+        foreach (var file in hlpFiles)
+        {
+            LoadFromFile(file);
         }
     }
 
