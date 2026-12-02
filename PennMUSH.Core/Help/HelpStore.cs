@@ -31,12 +31,16 @@ public sealed class HelpEntry
         : string.Empty;
 
     public string? Html => _html ??= _rawMarkdown != null && _pipeline != null
-        ? "<div class=\"help-topic\">" + EnhanceHelpHtml(Markdown.ToHtml(_rawMarkdown, _pipeline).TrimEnd()) + "</div>"
+        ? "<div class=\"help-topic\">" + CollapseBreaksBetweenTags(EnhanceHelpHtml(Markdown.ToHtml(_rawMarkdown, _pipeline).TrimEnd())) + "</div>"
         : null;
 
+    private static readonly Regex BreaksBetweenTags = new(@">\s+<", RegexOptions.Compiled);
     private static readonly Regex HtmlSegmentRegex = new(@"(<[^>]+>)|([^<]+)", RegexOptions.Compiled);
     private static readonly Regex ArgPlaceholderRegex = new(@"&lt;([A-Za-z0-9_/\-\.\*\+\?\s]{1,40}?)&gt;", RegexOptions.Compiled);
     private static readonly Regex OptBracketRegex = new(@"(\[|\])", RegexOptions.Compiled);
+
+    private static string CollapseBreaksBetweenTags(string html)
+        => BreaksBetweenTags.Replace(html, "><");
 
     private static string EnhanceHelpHtml(string html)
     {
