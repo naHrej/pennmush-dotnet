@@ -1617,70 +1617,124 @@ public static class DbFunctions
 
     public static string LocateFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)
     {
-        if (args.Length < 3 || reg.Database == null) return MushError.Nothing.Text();
+        if (args.Length < 2 || reg.Database == null) return MushError.Nothing.Text();
+        var db = reg.Database;
         var looker = ResolveObj(reg, ctx, args[0]);
         if (looker == null) return MushError.Nothing.Text();
 
         string what = args[1].Trim();
-        string flags = args[2];
         if (string.IsNullOrEmpty(what)) return MushError.Nothing.Text();
 
-        ObjectType typeFilter = ObjectType.None;
-        bool checkAll = flags.Contains('*');
-        bool allowAbs = checkAll || flags.Contains('a');
-        bool allowMe = checkAll || flags.Contains('m');
-        bool allowHere = checkAll || flags.Contains('h');
-        bool allowInv = checkAll || flags.Contains('i');
-        bool allowNeighbor = checkAll || flags.Contains('n');
-        bool allowExit = checkAll || flags.Contains('e') || flags.Contains('c');
-        bool allowPlayer = checkAll || flags.Contains('p') || flags.Contains('y');
-        bool exact = flags.Contains('x');
+        string flags = args.Length > 2 ? args[2].Replace(" ", "") : "";
+        ObjectType preferred = ObjectType.None;
+        if (flags.Contains('P')) preferred |= ObjectType.Player;
+        if (flags.Contains('R')) preferred |= ObjectType.Room;
+        if (flags.Contains('T')) preferred |= ObjectType.Thing;
+        if (flags.Contains('E')) preferred |= ObjectType.Exit;
+        if (flags.Contains('N'))
+            preferred = ObjectType.None;
+        bool typeOnly = flags.Contains('F') && preferred != ObjectType.None;
+        bool exactOnly = flags.Contains('x');
         bool ambigOk = flags.Contains('X');
+        bool controlOnly = flags.Contains('s');
 
-        if (flags.Contains('P')) typeFilter |= ObjectType.Player;
-        if (flags.Contains('R')) typeFilter |= ObjectType.Room;
-        if (flags.Contains('T')) typeFilter |= ObjectType.Thing;
-        if (flags.Contains('E')) typeFilter |= ObjectType.Exit;
-        if (typeFilter == ObjectType.None || flags.Contains('N'))
-            typeFilter = ObjectType.Player | ObjectType.Room | ObjectType.Thing | ObjectType.Exit;
+        // A third argument that only names a type, or no third argument at all,
+        // searches everywhere a complete match would. PennMUSH does the same.
+        bool namedWhere = flags.IndexOfAny(['*', 'a', 'c', 'e', 'h', 'i', 'l', 'm', 'n', 'p', 'y', 'z']) >= 0;
+        bool all = flags.Contains('*') || !namedWhere;
+        bool allowAbs = all || flags.Contains('a');
+        bool allowMe = all || flags.Contains('m');
+        bool allowHere = all || flags.Contains('h');
+        bool allowInv = all || flags.Contains('i');
+        bool allowNeighbor = all || flags.Contains('n');
+        bool allowExit = all || flags.Contains('e');
+        bool allowCarriedExit = flags.Contains('c') || !namedWhere;
+        bool allowContainer = flags.Contains('l') || !namedWhere;
+        bool allowPlayerStar = all || flags.Contains('p');
+        bool allowPlayerAny = all || flags.Contains('y');
 
-        bool MatchesType(MUSHObject o) => o.Type != ObjectType.Garbage && (typeFilter & o.Type) != 0;
+        var executor = db.GetObject(ctx.Executor);
+        if (controlOnly && !AttributePermissions.Controls(executor, looker))
+            return MushError.Nothing.Text();
 
-        if (allowMe && what.Equals("me", StringComparison.OrdinalIgnoreCase))
-            return MatchesType(looker) ? looker.Id.ToString() : MushError.Nothing.Text();
+        bool localSearch = allowNeighbor || allowInv || allowHere || allowExit || allowCarriedExit || allowContainer;
+        if (localSearch
+            && !AttributePermissions.IsNearby(executor, looker)
+            && !AttributePermissions.CanSeeAll(executor)
+            && !AttributePermissions.Controls(executor, looker))
+            return MushError.Nothing.Text();
 
-        if (allowHere && what.Equals("here", StringComparison.OrdinalIgnoreCase))
+        bool TypeOk(MUSHObject o)
         {
-            var hereObj = reg.Database.GetObject(looker.Location);
-            return hereObj != null && MatchesType(hereObj) ? hereObj.Id.ToString() : MushError.Nothing.Text();
+            if (o.Type == ObjectType.Garbage) return false;
+            if (typeOnly && (preferred & o.Type) == 0) return false;
+            if (controlOnly && !AttributePermissions.Controls(looker, o)) return false;
+            return true;
+        }
+
+        bool Visible(MUSHObject item)
+        {
+            if (executor == null) return false;
+            if (AttributePermissions.CanSeeAll(executor) || AttributePermissions.Controls(executor, item))
+                return true;
+            var locObj = item.Location.IsValid ? db.GetObject(item.Location) : null;
+            if (locObj != null && AttributePermissions.CanExamine(executor, locObj))
+                return true;
+            if (item.HasFlag("DARK") && !item.HasFlag("LIGHT") && (locObj == null || !locObj.HasFlag("LIGHT")))
+                return false;
+            return true;
+        }
+
+        string Report(MUSHObject item)
+            => Visible(item) ? item.Id.ToString() : MushError.Nothing.Text();
+
+        if (allowMe && what.Equals("me", StringComparison.OrdinalIgnoreCase) && TypeOk(looker))
+            return Report(looker);
+
+        Dbref place = looker.Type == ObjectType.Room ? looker.Id : looker.Location;
+
+        if (allowHere && what.Equals("here", StringComparison.OrdinalIgnoreCase) && place.IsValid)
+        {
+            var hereObj = db.GetObject(place);
+            if (hereObj != null && TypeOk(hereObj))
+                return Report(hereObj);
         }
 
         if (allowAbs && what.StartsWith('#'))
         {
-            var absObj = reg.Database.GetObject(ParseDbref(what, ctx));
-            if (absObj != null && MatchesType(absObj))
-                return absObj.Id.ToString();
+            var absObj = db.GetObject(ParseDbref(what, ctx));
+            if (absObj != null && TypeOk(absObj))
+                return Report(absObj);
         }
 
         var candidates = new List<MUSHObject>();
+        void AddOne(MUSHObject? o)
+        {
+            if (o != null && TypeOk(o) && !candidates.Any(c => c.Id == o.Id))
+                candidates.Add(o);
+        }
         void AddRange(IEnumerable<MUSHObject> objs)
         {
             foreach (var o in objs)
-            {
-                if (MatchesType(o) && !candidates.Any(c => c.Id == o.Id))
-                    candidates.Add(o);
-            }
+                AddOne(o);
         }
 
-        if (allowInv) AddRange(reg.Database.GetContents(looker.Id));
-        if (allowNeighbor && looker.Location.IsValid) AddRange(reg.Database.GetContents(looker.Location));
-        if (allowExit && looker.Location.IsValid) AddRange(reg.Database.GetExits(looker.Location));
-        if (allowPlayer)
+        if (allowInv) AddRange(db.GetContents(looker.Id));
+        if (allowNeighbor && place.IsValid && place != looker.Id) AddRange(db.GetContents(place));
+        if (allowNeighbor && looker.Type == ObjectType.Room) AddRange(db.GetContents(looker.Id));
+        if (allowExit && place.IsValid) AddRange(db.GetExits(place));
+        if (allowCarriedExit && looker.Type == ObjectType.Room) AddRange(db.GetExits(looker.Id));
+        if (allowContainer && place.IsValid) AddOne(db.GetObject(place));
+        if (allowPlayerStar && what.StartsWith('*'))
+            AddOne(db.FindPlayer(what.Substring(1)));
+        else if (allowPlayerAny)
+            AddOne(db.FindPlayer(what));
+
+        if (what.StartsWith('#'))
         {
-            string pSearch = what.StartsWith('*') ? what.Substring(1) : what;
-            var p = reg.Database.FindPlayer(pSearch);
-            if (p != null && MatchesType(p) && !candidates.Any(c => c.Id == p.Id))
-                candidates.Add(p);
+            var byId = db.GetObject(ParseDbref(what, ctx));
+            if (byId != null && candidates.Any(c => c.Id == byId.Id))
+                return Report(byId);
         }
 
         var exactMatches = new List<MUSHObject>();
@@ -1692,22 +1746,31 @@ public static class DbFunctions
                 var parts = cand.Name.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (parts.Any(p => p.Equals(what, StringComparison.OrdinalIgnoreCase)))
                     exactMatches.Add(cand);
-                else if (!exact && parts.Any(p => p.StartsWith(what, StringComparison.OrdinalIgnoreCase)))
+                else if (!exactOnly && parts.Any(p => p.StartsWith(what, StringComparison.OrdinalIgnoreCase)))
                     prefixMatches.Add(cand);
             }
-            else
+            else if (cand.Name.Equals(what, StringComparison.OrdinalIgnoreCase))
             {
-                if (cand.Name.Equals(what, StringComparison.OrdinalIgnoreCase))
-                    exactMatches.Add(cand);
-                else if (!exact && cand.Name.StartsWith(what, StringComparison.OrdinalIgnoreCase))
-                    prefixMatches.Add(cand);
+                exactMatches.Add(cand);
+            }
+            else if (!exactOnly && cand.Name.StartsWith(what, StringComparison.OrdinalIgnoreCase))
+            {
+                prefixMatches.Add(cand);
             }
         }
 
         var hits = exactMatches.Count > 0 ? exactMatches : prefixMatches;
+        if (preferred != ObjectType.None)
+        {
+            var preferredHits = hits.Where(o => (preferred & o.Type) != 0).ToList();
+            if (preferredHits.Count > 0)
+                hits = preferredHits;
+            else if (typeOnly)
+                hits = [];
+        }
         if (hits.Count == 0) return MushError.Nothing.Text();
         if (hits.Count > 1 && !ambigOk) return "#-2";
-        return ambigOk ? hits[^1].Id.ToString() : hits[0].Id.ToString();
+        return Report(ambigOk ? hits[^1] : hits[0]);
     }
 
     public static string PMatchFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)

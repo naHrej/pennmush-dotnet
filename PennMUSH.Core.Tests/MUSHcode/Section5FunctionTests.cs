@@ -220,6 +220,12 @@ public class Section5FunctionTests
 
         Assert.Equal(_alice.Id.ToString(), _evaluator.Evaluate($"[locate({_wiz.Id},Alice,*)]", _wizCtx));
         Assert.Equal(_exitNorth.Id.ToString(), _evaluator.Evaluate($"[locate({_wiz.Id},n,eE)]", _wizCtx));
+        Assert.Equal(_childThing.Id.ToString(), _evaluator.Evaluate($"[locate({_alice.Id},Child)]", _aliceCtx));
+        Assert.Equal(_childThing.Id.ToString(), _evaluator.Evaluate($"[locate({_alice.Id},Child,N)]", _aliceCtx));
+        Assert.Equal(_childThing.Id.ToString(), _evaluator.Evaluate($"[locate({_alice.Id},{_childThing.Id})]", _aliceCtx));
+        Assert.Equal(_childThing.Id.ToString(), _evaluator.Evaluate($"[locate({_alice.Id},{_childThing.Id},n)]", _aliceCtx));
+        Assert.Equal(_childThing.Id.ToString(), _evaluator.Evaluate($"[locate({_alice.Id},Child,T)]", _aliceCtx));
+        Assert.Equal("#-1", _evaluator.Evaluate($"[locate({_room2.Id},{_childThing.Id},*)]", _aliceCtx));
         Assert.Equal(_alice.Id.ToString(), _evaluator.Evaluate("[pmatch(Ali)]", _wizCtx));
         Assert.Equal("#-1", _evaluator.Evaluate("[player(999)]", _wizCtx));
         Assert.Equal(_room.Id.ToString(), _evaluator.Evaluate($"[room({_childThing.Id})]", _wizCtx));
