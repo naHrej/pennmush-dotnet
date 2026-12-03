@@ -178,6 +178,10 @@ public static class MushConfigParser
                 config.WhoMogrifier = ParseDbref(value, Dbref.Nothing);
                 break;
 
+            case "space_console_mogrifier":
+                config.SpaceConsoleMogrifier = ParseDbref(value, Dbref.Nothing);
+                break;
+
             case "player_start":
                 config.PlayerStart = ParseDbref(value, new Dbref(0));
                 break;

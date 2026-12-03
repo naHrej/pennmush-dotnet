@@ -559,4 +559,30 @@ public class ConfigWiringTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void SpaceConsoleMogrifier_ConfigSetAndConfigFile()
+    {
+        var db = new ObjectDatabase();
+        var god = WorldBootstrapper.GenerateBaseWorld(db);
+        var mog = db.CreateObject("ConsoleMog", ObjectType.Thing, god.Id);
+        var cfg = new MushConfiguration();
+        var dispatcher = new CommandDispatcher();
+        dispatcher.Register(new ConfigCommandHandler(cfg), "@config");
+
+        Assert.Contains("Option set.", dispatcher.Dispatch(god.Id, $"@config/set space_console_mogrifier=#{mog.Id.Value}", db).Notifications);
+        Assert.Equal(mog.Id, cfg.SpaceConsoleMogrifier);
+        Assert.Equal("#" + mog.Id.Value, ConfigCatalog.Find("space_console_mogrifier")!.Read(cfg));
+
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, $"space_console_mogrifier #{mog.Id.Value}\n");
+            Assert.Equal(mog.Id, MushConfigParser.ParseFile(path).SpaceConsoleMogrifier);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }
