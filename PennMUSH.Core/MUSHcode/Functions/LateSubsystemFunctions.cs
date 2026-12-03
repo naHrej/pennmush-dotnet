@@ -28,7 +28,7 @@ public static class LateSubsystemFunctions
         registry.Register("CONNRECORD", (ctx, args) => ConnRecordFunc(registry, ctx, args));
         registry.Register("BEEP", (ctx, args) => BeepFunc(registry, ctx, args));
         registry.Register("BENCHMARK", (ctx, args) => BenchmarkFunc(registry, ctx, args), noParse: true);
-        registry.Register("POLL", (ctx, args) => registry.PollQuestion);
+        registry.Register("POLL", (ctx, args) => registry.PollProvider?.Invoke() ?? registry.PollQuestion);
         registry.Register("SUGGEST", (ctx, args) => SuggestFunc(registry, ctx, args));
         registry.Register("TEXTENTRIES", (ctx, args) => TextEntriesFunc(registry, ctx, args));
         registry.Register("TEXTFILE", (ctx, args) => TextFileFunc(registry, ctx, args));

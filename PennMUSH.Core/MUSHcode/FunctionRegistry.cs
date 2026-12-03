@@ -82,6 +82,7 @@ public class FunctionRegistry
     public DateTimeOffset ServerStartTime { get; set; } = DateTimeOffset.UtcNow;
     public int RestartCount { get; set; } = 0;
     public string PollQuestion { get; set; } = string.Empty;
+    public Func<string>? PollProvider { get; set; }
     public Func<IReadOnlyList<Functions.ConnectionSnapshot>>? ConnectionsProvider { get; set; }
     public Func<string, string?>? ConfigProvider { get; set; }
     public Func<Dbref, string, bool>? PasswordVerifier { get; set; }

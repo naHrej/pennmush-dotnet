@@ -269,7 +269,8 @@ public class BootCommandHandler : ICommandHandler
 
 public class PollCommandHandler : ICommandHandler
 {
-    public const int MaxLength = 40;
+    /// <summary>An attribute value holds BUFFER_LEN minus the terminating NUL.</summary>
+    public const int MaxLength = 8191;
     private readonly ISessionDirectory _sessions;
 
     public string Name => "@poll";
