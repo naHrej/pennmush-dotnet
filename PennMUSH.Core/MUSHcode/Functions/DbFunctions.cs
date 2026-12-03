@@ -23,6 +23,7 @@ public static class DbFunctions
         registry.Register("NAME", (ctx, args) => Name(registry, ctx, args));
         registry.Register("NAMEFORMAT", (ctx, args) => NameFormat(registry, ctx, args));
         registry.Register("NAMESTYLE", (ctx, args) => NameStyle(registry, ctx, args));
+        registry.Register("DISPLAYNAME", (ctx, args) => DisplayNameFunc(registry, ctx, args));
         registry.Register("NAMELIST", (ctx, args) => NameListFunc(registry, ctx, args));
         registry.Register("NAMEGRAB", (ctx, args) => NameGrabFunc(registry, ctx, args, all: false));
         registry.Register("NAMEGRABALL", (ctx, args) => NameGrabFunc(registry, ctx, args, all: true));
@@ -271,6 +272,58 @@ public static class DbFunctions
             return plain;
 
         return FormatAttributes.StyledName(reg.Database, reg.Evaluator, obj, ctx, plain);
+    }
+
+    /// <summary>
+    /// Styled name, plus the dbref and flags when the viewpoint controls the object.
+    /// The object is a nearby object found from the viewpoint. The viewpoint defaults to the enactor.
+    /// </summary>
+    public static string DisplayNameFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)
+    {
+        if (args.Length == 0 || reg.Database == null || string.IsNullOrWhiteSpace(args[0]))
+            return MushError.Nothing.Text();
+
+        MUSHObject? viewpoint;
+        if (args.Length < 2 || string.IsNullOrWhiteSpace(args[1]))
+        {
+            Dbref seenAs = ctx.Enactor.IsValid ? ctx.Enactor : ctx.Executor;
+            viewpoint = reg.Database.GetObject(seenAs);
+        }
+        else
+        {
+            viewpoint = ResolveObj(reg, ctx, args[1]);
+        }
+
+        if (viewpoint == null)
+            return MushError.Nothing.Text();
+
+        string found = ResolveNearby(reg, ctx, args[0], viewpoint.Id);
+        if (!Dbref.TryParse(found, out var id) || !id.IsValid)
+            return found;
+
+        var obj = reg.Database.GetObject(id);
+        if (obj == null)
+            return MushError.Nothing.Text();
+
+        string styled = NameStyle(reg, ctx, new[] { obj.Id.ToString() });
+        if (ControlsFunc(reg, ctx, new[] { viewpoint.Id.ToString(), obj.Id.ToString() }) != "1")
+            return styled;
+
+        string mark = "(" + obj.Id + FlagsFunc(reg, ctx, new[] { obj.Id.ToString() }) + ")";
+        string html = "<span style='color:gray'>" + System.Net.WebUtility.HtmlEncode(mark) + "</span>";
+        return styled + PennMUSH.Core.Protocol.WebSocketMarkup.EncodeHtml(html, mark);
+    }
+
+    /// <summary>
+    /// Resolves a nearby object from a viewpoint: a dbref, me, here, or a name
+    /// locate() would find for that viewpoint. Returns that dbref, #-1, or #-2.
+    /// </summary>
+    public static string ResolveNearby(FunctionRegistry reg, EvaluationContext ctx, string spec, Dbref viewpoint)
+    {
+        if (reg.Database == null || string.IsNullOrWhiteSpace(spec) || !viewpoint.IsValid)
+            return MushError.Nothing.Text();
+
+        return LocateFunc(reg, ctx, new[] { viewpoint.ToString(), spec.Trim() });
     }
 
     public static string Get(FunctionRegistry reg, EvaluationContext ctx, string[] args)
