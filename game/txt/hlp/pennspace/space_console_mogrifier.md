@@ -1,0 +1,33 @@
+---
+topics: [space_console_mogrifier, CONSOLEFORMAT]
+---
+
+# space_console_mogrifier
+
+`space_console_mogrifier <dbref>`
+
+Set in `mush.cnf`, or with `@config/set space_console_mogrifier=#dbref`. Default is `#-1`. The value is the object's dbref, not its name.
+
+The object formats console messages on the text screen. The space display keeps the station, the crew dbref, and the message as separate fields, and does not use this attribute.
+
+When `space_console_mogrifier` is a valid object, each player who would see the line evaluates `CONSOLEFORMAT` on that object and its parents. `%!` is the mogrifier. `%#` is the player reading the line.
+
+A missing attribute keeps the built-in line. An empty result sends nothing. A result may contain more than one line.
+
+`CONSOLEFORMAT`:
+
+`%0` is the console name. It is empty when the alert did not come from a console someone is manning.
+
+`%1` is the console mode, such as `helm` or `science`.
+
+`%2` is the crew dbref, or `#-1` when no one did it.
+
+`%3` is the crew name. It is empty when `%2` is `#-1`.
+
+`%4` is the message, without a station tag and without a name in front.
+
+The built-in line is `[Mode]`, then the crew name, or `Crew member` when there is no name, then the message.
+
+Square brackets in the attribute are function calls. `{[}` and `{]}` put brackets into the line.
+
+`&CONSOLEFORMAT #dbref={[}%1{]} %4`
