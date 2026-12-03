@@ -207,6 +207,8 @@ public class Sections10_12_14_19FunctionTests
 
         Assert.StartsWith("Average:", _evaluator.Evaluate("[benchmark(add(1,2),5)]", _ctx));
         Assert.Equal("Tabs or spaces?", _evaluator.Evaluate("[poll()]", _ctx));
+        _registry.PollProvider = () => "What is your favorite zone?";
+        Assert.Equal("What is your favorite zone?", _evaluator.Evaluate("[poll()]", _ctx));
         Assert.Contains("LWHO", _evaluator.Evaluate("[suggest(functions,lwh)]", _ctx));
 
         Assert.Equal("WHO QUIT", _evaluator.Evaluate("[textentries(help,*)]", _ctx));

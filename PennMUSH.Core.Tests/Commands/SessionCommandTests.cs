@@ -208,8 +208,12 @@ public class SessionCommandTests
         Assert.Equal("Mood", _dispatcher.Dispatch(_god, "who", _db).Notifications[0].Split('\n')[0]);
         Assert.Contains(_dispatcher.Dispatch(_ada, "who", _db).Notifications, line => line.Contains("Mood") && !line.Contains("Doing"));
 
-        var lost = _dispatcher.Dispatch(_god, "@poll " + new string('x', 45), _db);
-        Assert.Contains(lost.Notifications, line => line.Contains("5 characters lost."));
+        string kept = new string('x', 45);
+        var full = _dispatcher.Dispatch(_god, "@poll " + kept, _db);
+        Assert.Contains("Poll set to: " + kept, full.Notifications);
+
+        var lost = _dispatcher.Dispatch(_god, "@poll " + new string('y', PollCommandHandler.MaxLength + 3), _db);
+        Assert.Contains(lost.Notifications, line => line.Contains("3 characters lost."));
 
         var reset = _dispatcher.Dispatch(_god, "@poll/clear", _db);
         Assert.Contains("Poll reset.", reset.Notifications);
