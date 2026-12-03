@@ -26,6 +26,8 @@ A missing attribute keeps the built-in line. An empty result sends nothing. A re
 
 `%4` is the message, without a station tag and without a name in front.
 
+`%5` is the console dbref, or `#-1` when `%0` is empty.
+
 The built-in line is `[Mode]`, then the crew name, or `Crew member` when there is no name, then the message.
 
 Square brackets in the attribute are function calls. `{[}` and `{]}` put brackets into the line.
