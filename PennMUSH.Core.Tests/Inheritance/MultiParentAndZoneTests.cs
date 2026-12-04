@@ -163,8 +163,11 @@ public class MultiParentAndZoneTests
         Assert.Equal(p1.Id.ToString(), _evaluator.Evaluate($"[parent({_target.Id})]", ctx));
         Assert.Equal($"{p1.Id} {p2.Id}", _evaluator.Evaluate($"[lparent({_target.Id})]", ctx));
 
-        // zone & lzone
-        Assert.StartsWith("#", _evaluator.Evaluate($"[zone({_target.Id})]", ctx));
+        // zone & lzone. A player reports the zone of the room they are in.
+        var here = _db.CreateObject("Bridge", ObjectType.Room, _god.Id);
+        here.AddZone(z1.Id);
+        _db.MoveObject(_target.Id, here.Id);
+        Assert.Equal(z1.Id.ToString(), _evaluator.Evaluate($"[zone({_target.Id})]", ctx));
         var lzoneResult = _evaluator.Evaluate($"[lzone({_target.Id})]", ctx);
         Assert.Contains(z1.Id.ToString(), lzoneResult);
         Assert.Contains(z2.Id.ToString(), lzoneResult);
@@ -178,5 +181,30 @@ public class MultiParentAndZoneTests
 
         // Inherited ufun()
         Assert.Equal("Casting Fireball!", _evaluator.Evaluate($"[u({_target.Id}/CAST_SPELL)]", ctx));
+    }
+
+    [Fact]
+    public void Zone_UsesTheRoomAPlayerThingOrExitIsIn()
+    {
+        var ctx = new EvaluationContext(_god.Id, _god.Id);
+        var shipZone = _db.CreateObject("Ship Zone", ObjectType.Thing, _god.Id);
+        var otherZone = _db.CreateObject("Other Zone", ObjectType.Thing, _god.Id);
+        var here = _db.CreateObject("Bridge", ObjectType.Room, _god.Id);
+        var there = _db.CreateObject("Engineering", ObjectType.Room, _god.Id);
+        here.AddZone(shipZone.Id);
+        there.AddZone(otherZone.Id);
+
+        Assert.Equal(shipZone.Id.ToString(), _evaluator.Evaluate($"[zone({here.Id})]", ctx));
+
+        var crate = _db.CreateObject("Crate", ObjectType.Thing, _god.Id);
+        crate.AddZone(otherZone.Id);
+        _db.MoveObject(crate.Id, here.Id);
+        Assert.Equal(shipZone.Id.ToString(), _evaluator.Evaluate($"[zone({crate.Id})]", ctx));
+
+        var hatch = _db.CreateObject("Hatch", ObjectType.Exit, _god.Id);
+        hatch.AddZone(otherZone.Id);
+        _db.AttachExit(here.Id, hatch.Id);
+        _db.LinkExit(hatch.Id, there.Id);
+        Assert.Equal(shipZone.Id.ToString(), _evaluator.Evaluate($"[zone({hatch.Id})]", ctx));
     }
 }

@@ -636,9 +636,24 @@ public static class DbFunctions
         if (args.Length == 0 || reg.Database == null) return MushError.NoMatch.Text();
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
-        var looker = reg.Database.GetObject(ctx.Executor);
 
-        return obj.Zone.ToString();
+        MUSHObject subject = obj;
+        if (obj.Type == ObjectType.Exit)
+        {
+            var sourceId = obj.Exits.IsValid ? obj.Exits : FindExitSourceRoom(reg.Database, obj.Id);
+            var source = sourceId.IsValid ? reg.Database.GetObject(sourceId) : null;
+            if (source == null) return Dbref.Nothing.ToString();
+            subject = source;
+        }
+        else if (obj.Type != ObjectType.Room)
+        {
+            if (!obj.Location.IsValid) return Dbref.Nothing.ToString();
+            var place = reg.Database.GetObject(obj.Location);
+            if (place == null) return Dbref.Nothing.ToString();
+            subject = place;
+        }
+
+        return subject.Zone.ToString();
     }
 
     public static string LzoneFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)
