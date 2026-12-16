@@ -59,6 +59,9 @@ public class TelnetListenerService : BackgroundService
     private async Task HandleClientAsync(TcpClient tcpClient, CancellationToken stoppingToken)
     {
         var conn = new MUSHConnection(tcpClient);
+        // A write to a vanished peer raises this; run the same cleanup the read loop
+        // does in its finally block (idempotent per connection).
+        conn.ConnectionLost += c => _host.UnregisterConnection(c);
         if (tcpClient.Client.RemoteEndPoint is IPEndPoint remote)
         {
             conn.Host = remote.Address.ToString();
