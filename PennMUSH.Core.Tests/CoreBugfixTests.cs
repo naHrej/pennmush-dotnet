@@ -13,6 +13,9 @@ using Xunit;
 /// refactoring plan: SetAttribute flag stripping, @flag/rename name
 /// validation, and related write-path guarantees.
 /// </summary>
+// Shares the process-wide FlagTable with FlagRenameTests and
+// FlagCommandTests, so these classes must run serially, not in parallel.
+[Collection("FlagTable")]
 public class CoreBugfixTests
 {
     // ---------- (a) SetAttribute preserves existing flags on update ----------

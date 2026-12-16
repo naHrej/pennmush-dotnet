@@ -11,6 +11,9 @@ using PennMUSH.Core.MUSHcode;
 using PennMUSH.Core.Types;
 using Xunit;
 
+// Temporarily renames the global MYOPIC flag; must run serially with
+// CoreBugfixTests and FlagCommandTests, which also mutate FlagTable.
+[Collection("FlagTable")]
 public class FlagRenameTests
 {
     [Fact]

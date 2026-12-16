@@ -8,6 +8,9 @@ using PennMUSH.Core.MUSHcode;
 using PennMUSH.Core.Types;
 using Xunit;
 
+// Adds and removes flags in the process-wide FlagTable; must run serially
+// with CoreBugfixTests and FlagRenameTests, which also mutate it.
+[Collection("FlagTable")]
 public class FlagCommandTests
 {
     private readonly ObjectDatabase _db = new();
