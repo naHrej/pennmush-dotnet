@@ -409,11 +409,15 @@ public class FlagCommandHandler : ICommandHandler
 
         string oldName = context.LeftArg.Trim();
         string newName = context.RightArg.Trim();
-        if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName) || newName.Any(char.IsWhiteSpace))
+        if (string.IsNullOrWhiteSpace(oldName))
         {
             context.Notify("Usage: @flag/rename <old>=<new>");
             return false;
         }
+
+        // Validate the new name the same way ADD does (spaces, length, valid characters).
+        if (!ValidNewName(context, newName, alias: false))
+            return false;
 
         var flag = FlagTable.FindFlag(oldName);
         if (flag == null)

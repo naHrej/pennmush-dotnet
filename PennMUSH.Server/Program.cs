@@ -108,6 +108,9 @@ var handleWebSocket = async (HttpContext context, MUSHServerHost host) =>
     {
         using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
         var conn = new MUSHConnection(webSocket);
+        // A write to a vanished peer raises this; run the same cleanup the read loop
+        // does in its finally block (idempotent per connection).
+        conn.ConnectionLost += c => host.UnregisterConnection(c);
         conn.Host = context.Connection.RemoteIpAddress?.ToString() ?? "";
         conn.Capabilities.IsSsl = context.Request.IsHttps;
         conn.PublicBaseUrl = $"{context.Request.Scheme}://{context.Request.Host}";

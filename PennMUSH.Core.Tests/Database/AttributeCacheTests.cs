@@ -57,6 +57,9 @@ public class AttributeCacheTests
         child.AddParent(parent.Id, db);
 
         Assert.Null(child.GetAttribute("SECRET", db));
+        // SetAttribute now preserves existing flags on update, so explicitly
+        // clear Private to make the attribute visible again.
+        parent.RemoveAttributeFlags("SECRET", AttributeFlags.Private);
         parent.SetAttribute("SECRET", "visible", owner);
         Assert.Equal("visible", child.GetAttribute("SECRET", db)!.Value);
         parent.AddAttributeFlags("SECRET", AttributeFlags.Private);

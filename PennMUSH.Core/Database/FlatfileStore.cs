@@ -83,7 +83,7 @@ public static class FlatfileStore
 
             foreach (var l in obj.Locks)
             {
-                writer.WriteLine($"_{l.Type}|{l.Key}");
+                writer.WriteLine($"_{l.Type}|{l.Key.Unparse()}");
             }
 
             foreach (var attr in obj.Attributes)
@@ -155,7 +155,21 @@ public static class FlatfileStore
 
             if (line.StartsWith('!') || line.StartsWith('#'))
             {
-                if (!int.TryParse(line.Substring(1), out int idVal)) continue;
+                if (!int.TryParse(line.Substring(1), out int idVal))
+                {
+                    // Malformed header: skip the rest of this record so the parser
+                    // doesn't misread the object body (name, fields, attributes) as
+                    // new records. Bounded by the record terminator '<', end of dump,
+                    // or EOF.
+                    while (true)
+                    {
+                        string? bodyLine = reader.ReadLine();
+                        if (bodyLine == null) break; // EOF
+                        string body = bodyLine.Trim();
+                        if (body == "<" || body == "***END OF DUMP***") break;
+                    }
+                    continue;
+                }
                 var id = new Dbref(idVal);
 
                 // Fill gaps if any

@@ -287,35 +287,47 @@ public sealed class TextFileCache : ITextFileCache
 
         foreach (string file in files)
         {
-            if (file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            // A locked/deleted/unreadable or malformed file must not abort the
+            // whole reload; skip it and keep loading the rest.
+            try
             {
-                var (mdTopics, mdAdminTopics, mdEntry) = HelpStore.ParseMarkdownFile(file);
-                if (mdEntry != null)
+                if (file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (mdTopics, mdAdminTopics, mdEntry) = HelpStore.ParseMarkdownFile(file);
+                    if (mdEntry != null)
+                    {
+                        anyIndexedFile = true;
+                        foreach (string t in mdTopics)
+                        {
+                            if (!publicTopics.ContainsKey(t))
+                                publicTopics[t] = mdEntry.PlainText;
+                        }
+                        foreach (string t in mdAdminTopics)
+                        {
+                            if (!adminTopics.ContainsKey(t))
+                                adminTopics[t] = mdEntry.PlainText;
+                        }
+                    }
+                    continue;
+                }
+
+                string[] lines = File.ReadAllLines(file);
+                if (lines.Any(l => l.StartsWith('&')))
                 {
                     anyIndexedFile = true;
-                    foreach (string t in mdTopics)
-                    {
-                        if (!publicTopics.ContainsKey(t))
-                            publicTopics[t] = mdEntry.PlainText;
-                    }
-                    foreach (string t in mdAdminTopics)
-                    {
-                        if (!adminTopics.ContainsKey(t))
-                            adminTopics[t] = mdEntry.PlainText;
-                    }
+                    ParseIndexedLines(lines, publicTopics, adminTopics);
                 }
-                continue;
+                else if (flatText == null)
+                {
+                    flatText = string.Join("\r\n", lines).TrimEnd();
+                }
             }
-
-            string[] lines = File.ReadAllLines(file);
-            if (lines.Any(l => l.StartsWith('&')))
+            catch (Exception ex)
             {
-                anyIndexedFile = true;
-                ParseIndexedLines(lines, publicTopics, adminTopics);
-            }
-            else if (flatText == null)
-            {
-                flatText = string.Join("\r\n", lines).TrimEnd();
+                // Core has no logging facility available here; Debug.WriteLine is
+                // the standard diagnostic channel. Skipped files are noted, not fatal.
+                System.Diagnostics.Debug.WriteLine(
+                    $"TextFileCache: skipping help file '{file}': {ex.Message}");
             }
         }
 

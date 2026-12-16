@@ -31,6 +31,9 @@ public class CopyAttributeCommandHandler : ICommandHandler
             return false;
         }
 
+        var succeeded = new List<string>();
+        var failed = new List<string>();
+
         foreach (var (dest, destAttr) in destinations)
         {
             if (dest.Id == source.Id && destAttr.Equals(entry.Name, StringComparison.OrdinalIgnoreCase))
@@ -39,11 +42,32 @@ public class CopyAttributeCommandHandler : ICommandHandler
             var err = dest.SetAttribute(destAttr, entry.Value, context.Executor, entry.Flags, actor!.IsWizard);
             if (err != AttributeErrorCode.Okay)
             {
-                context.Notify(err == AttributeErrorCode.Locked
-                    ? $"{Describe(dest)}/{destAttr} is locked."
+                failed.Add(err == AttributeErrorCode.Locked
+                    ? Feedback.IsLocked.Text(("value", $"{Describe(dest)}"), ("value2", $"{destAttr}"))
                     : $"Could not set {Describe(dest)}/{destAttr}: {err}");
-                return false;
+                continue;
             }
+
+            succeeded.Add($"{Describe(dest)}/{destAttr}");
+        }
+
+        if (failed.Count > 0)
+        {
+            // Apply every permitted destination, then report the batch once
+            // instead of aborting on the first error.
+            var summary = new StringBuilder();
+            if (succeeded.Count > 0)
+                summary.Append((move ? "Moved" : "Copied") + " to: " + string.Join(", ", succeeded));
+            if (failed.Count > 0)
+            {
+                if (succeeded.Count > 0)
+                    summary.Append('\n');
+                summary.Append(string.Join("\n", failed));
+            }
+            if (move)
+                summary.Append($"\n{Describe(source)}/{entry.Name} was not removed because some destinations failed.");
+            context.Notify(summary.ToString());
+            return false;
         }
 
         if (move)
@@ -134,7 +158,14 @@ public class CopyAttributeCommandHandler : ICommandHandler
             destinations.Add((dest, destAttr));
         }
 
-        return destinations.Count > 0;
+        if (destinations.Count == 0)
+        {
+            string cmdName = string.IsNullOrEmpty(context.CommandName) ? "@cpattr" : context.CommandName;
+            context.Notify(Feedback.UsageObjectAttributeObjectAttribute, ("value", $"{cmdName}"));
+            return false;
+        }
+
+        return true;
     }
 
     internal static bool Controls(MUSHObject actor, MUSHObject target) =>

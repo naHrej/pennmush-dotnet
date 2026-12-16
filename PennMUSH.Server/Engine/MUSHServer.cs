@@ -692,7 +692,10 @@ public class MUSHServer
             if (!await SendScreenAsync(conn, Config.QuitFile, ct))
                 await conn.SendLineAsync("Goodbye!", ct);
             conn.Close();
-            await _game.RunAsync(() => ConnectionLog.RecordDisconnect(conn.ConnLogId, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "quit"));
+            // Route through the shared unregister path so the connection leaves the
+            // registries, connected state is cleared, and the disconnect is recorded
+            // exactly once (UnregisterConnectionCore is idempotent per connection).
+            UnregisterConnection(conn);
             return;
         }
 
@@ -778,6 +781,13 @@ public class MUSHServer
     private async Task HandleLoginAsync(MUSHConnection conn, string input, CancellationToken ct)
     {
         string[] parts = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+        {
+            // A blank captured line can reach here with nothing to dispatch;
+            // re-show the login help instead of indexing an empty array.
+            await conn.SendLineAsync("Valid login commands: connect <name> <password>, create <name> <password>, WHO, QUIT", ct);
+            return;
+        }
         string cmd = parts[0].ToUpperInvariant();
 
         if (cmd == "QUIT")
@@ -785,7 +795,9 @@ public class MUSHServer
             if (!await SendScreenAsync(conn, Config.QuitFile, ct))
                 await conn.SendLineAsync("Goodbye!", ct);
             conn.Close();
-            await _game.RunAsync(() => ConnectionLog.RecordDisconnect(conn.ConnLogId, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), "quit"));
+            // Route through the shared unregister path so registry cleanup and the
+            // disconnect recording happen exactly once.
+            UnregisterConnection(conn);
             return;
         }
 

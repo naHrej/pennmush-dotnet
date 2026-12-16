@@ -248,7 +248,8 @@ public class MUSHObject
 
             existing.Value = value;
             existing.Creator = setter;
-            existing.Flags = flags;
+            // Preserve existing flags on update (matching WriteAttributeValue);
+            // use AddAttributeFlags/RemoveAttributeFlags to change them.
             if (customFlags != null)
                 existing.SetCustomFlags(customFlags);
         }

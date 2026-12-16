@@ -19,6 +19,15 @@ public class MUSHConnection
     private readonly WebSocket? _webSocket;
     private readonly Func<string, Task>? _onSendLine;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
+    private int _closed;
+    private long _bytesSent;
+
+    /// <summary>
+    /// Raised when a write fails because the peer is gone. The transport wires this to the
+    /// same unregister path the read loop uses in its finally block, so registry cleanup and
+    /// disconnect logging happen exactly once.
+    /// </summary>
+    public event Action<MUSHConnection>? ConnectionLost;
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
     public ClientCapabilities Capabilities { get; } = new();
@@ -49,7 +58,8 @@ public class MUSHConnection
     public DateTimeOffset ConnectedAt { get; } = DateTimeOffset.UtcNow;
     public DateTimeOffset LastActivity { get; private set; }
     public int Commands { get; private set; }
-    public long BytesSent { get; private set; }
+    public bool IsClosed => Volatile.Read(ref _closed) != 0;
+    public long BytesSent => Interlocked.Read(ref _bytesSent);
     public long BytesReceived { get; private set; }
     public string OutputPrefix { get; set; } = "";
     public string OutputSuffix { get; set; } = "";
@@ -98,8 +108,20 @@ public class MUSHConnection
         string json = ProtocolSerializer.Serialize(type, payload, id);
         if (_onSendLine != null)
         {
-            BytesSent += Encoding.UTF8.GetByteCount(json);
-            await _onSendLine(json);
+            // Serialize with SendRawAsync so game-thread notifications and read-loop
+            // responses cannot interleave on the wire.
+            await _sendLock.WaitAsync(ct);
+            try
+            {
+                if (IsClosed)
+                    return;
+                Interlocked.Add(ref _bytesSent, Encoding.UTF8.GetByteCount(json));
+                await _onSendLine(json);
+            }
+            finally
+            {
+                _sendLock.Release();
+            }
             return;
         }
 
@@ -368,8 +390,20 @@ public class MUSHConnection
         string formatted = preserveHtml ? text : OutputFormatter.FormatOutput(text, Capabilities);
         if (_onSendLine != null)
         {
-            BytesSent += Encoding.UTF8.GetByteCount(formatted);
-            await _onSendLine(formatted);
+            // Serialize with SendRawAsync so game-thread notifications and read-loop
+            // responses cannot interleave on the wire.
+            await _sendLock.WaitAsync(ct);
+            try
+            {
+                if (IsClosed)
+                    return;
+                Interlocked.Add(ref _bytesSent, Encoding.UTF8.GetByteCount(formatted));
+                await _onSendLine(formatted);
+            }
+            finally
+            {
+                _sendLock.Release();
+            }
             return;
         }
         byte[] bytes = Encoding.UTF8.GetBytes(formatted);
@@ -478,21 +512,38 @@ public class MUSHConnection
         await _sendLock.WaitAsync(ct);
         try
         {
-            BytesSent += bytes.Length;
+            if (IsClosed)
+                return;
+
+            bool wrote = false;
             if (_tcpClient != null && _tcpClient.Connected)
             {
                 var stream = _tcpClient.GetStream();
                 await stream.WriteAsync(bytes, ct);
                 await stream.FlushAsync(ct);
+                wrote = true;
             }
             else if (_webSocket != null && _webSocket.State == WebSocketState.Open)
             {
                 await _webSocket.SendAsync(bytes, WebSocketMessageType.Text, true, ct);
+                wrote = true;
             }
+
+            // Count bytes only once the write is known to have succeeded.
+            if (wrote)
+                Interlocked.Add(ref _bytesSent, bytes.Length);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            // Socket disconnected
+            // Shutdown/cancellation is not a dead socket; let the caller decide.
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The peer is gone: stop writing to it and raise the same disconnect signal the
+            // read loop uses so registry cleanup and disconnect logging happen exactly once.
+            Close();
+            try { ConnectionLost?.Invoke(this); } catch { }
         }
         finally
         {
@@ -510,6 +561,9 @@ public class MUSHConnection
 
     public void Close()
     {
+        // Idempotent: the flag also makes every send path reject further writes.
+        if (Interlocked.Exchange(ref _closed, 1) != 0)
+            return;
         try { _tcpClient?.Close(); } catch { }
         try { _webSocket?.Dispose(); } catch { }
     }
