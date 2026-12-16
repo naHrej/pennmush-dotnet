@@ -54,9 +54,15 @@ public class ExpressionEvaluator
 
         var sb = new StringBuilder();
         int i = 0;
-        // The first '(' in this walk is a function call when the text
-        // produced so far is a function name. A later '(' is ordinary text.
-        bool functionCheck = IsKnownFunction != null;
+        // PennMUSH semantics (process_expression in src/parse.c): the candidate
+        // function name at any '(' is ALL text output so far in this evaluation
+        // (startpos to the current output position). A successful call truncates
+        // the output buffer back to startpos and appends the result; startpos does
+        // not move, so the candidate for a later '(' includes that result and any
+        // text between. That is why "name(me) name(me)" does not chain the second
+        // call (candidate becomes "Ada name") and why "hello(name(me))" stays
+        // fully literal (candidate "hello" is unknown, so '(' is emitted and the
+        // output now contains characters no function name may hold).
 
         while (i < expression.Length)
         {
@@ -106,13 +112,22 @@ public class ExpressionEvaluator
                     i += 1;
                 }
             }
-            else if (c == (char)40 && functionCheck) // '('
+            else if (c == (char)40 && IsKnownFunction != null) // '('
             {
+                // Candidate name = everything output so far in this evaluation,
+                // exactly as PennMUSH extracts the name from startpos to the
+                // current output position. An unknown name emits '(' and scanning
+                // continues; the output then holds characters no function name may
+                // contain, so later candidates fail and the parenthesised content
+                // stays literal.
                 string candidate = sb.ToString();
                 int close = FindMatchingDelimiter(expression, i, (char)40, (char)41);
                 if (close != -1 && IsValidFunctionName(candidate) && IsKnownFunction!(candidate))
                 {
                     string rawArgs = expression.Substring(i + 1, close - (i + 1));
+                    // Truncate back to startpos (the beginning of this
+                    // evaluation's output) and append the result, matching
+                    // PennMUSH's "*bp = startpos" before the call.
                     sb.Clear();
                     sb.Append(CallFunction(candidate, rawArgs, context));
                     i = close + 1;
@@ -122,7 +137,6 @@ public class ExpressionEvaluator
                     sb.Append(c);
                     i += 1;
                 }
-                functionCheck = false;
             }
             else if (c == '$' && context.RegexCaptures != null)
             {

@@ -9,8 +9,6 @@ using PennMUSH.Core.Types;
 
 public static class ListFunctions
 {
-    private static readonly Random _random = new();
-
     public static void Register(FunctionRegistry registry)
     {
         registry.Register("FIRST", (ctx, args) => First(args));
@@ -386,7 +384,7 @@ public static class ListFunctions
         
         for (int i = list.Count - 1; i > 0; i--)
         {
-            int j = _random.Next(i + 1);
+            int j = Random.Shared.Next(i + 1);
             (list[i], list[j]) = (list[j], list[i]);
         }
         return string.Join(delim, list);
@@ -1142,7 +1140,7 @@ public static class ListFunctions
         string delim = args.Length > 1 && args[1].Length == 1 ? args[1] : " ";
         var list = SplitList(args[0], delim);
         if (list.Count == 0) return string.Empty;
-        return list[_random.Next(list.Count)];
+        return list[Random.Shared.Next(list.Count)];
     }
 
     public static string RandExtract(string[] args)
@@ -1171,13 +1169,13 @@ public static class ListFunctions
         if (mode is 'D' or 'd')
         {
             for (int i = 0; i < count; i++)
-                result.Add(list[_random.Next(list.Count)]);
+                result.Add(list[Random.Shared.Next(list.Count)]);
         }
         else if (mode == 'L' || mode == 'l')
         {
             int take = Math.Min(count, list.Count);
             int maxStart = mode == 'L' ? Math.Max(0, list.Count - take) : list.Count - 1;
-            int start = _random.Next(maxStart + 1);
+            int start = Random.Shared.Next(maxStart + 1);
             for (int i = 0; i < take && start + i < list.Count; i++)
                 result.Add(list[start + i]);
         }
@@ -1187,7 +1185,7 @@ public static class ListFunctions
             int take = Math.Min(count, pool.Count);
             for (int i = 0; i < take; i++)
             {
-                int idx = _random.Next(pool.Count);
+                int idx = Random.Shared.Next(pool.Count);
                 result.Add(pool[idx]);
                 pool.RemoveAt(idx);
             }

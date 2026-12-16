@@ -309,7 +309,10 @@ public static class DbFunctions
         if (ControlsFunc(reg, ctx, new[] { viewpoint.Id.ToString(), obj.Id.ToString() }) != "1")
             return styled;
 
-        string mark = "(" + obj.Id + FlagsFunc(reg, ctx, new[] { obj.Id.ToString() }) + ")";
+        // Build the letters directly: the viewpoint control check above already
+        // authorized this display, and the public FLAGS() gate would key off
+        // the executor rather than the viewpoint.
+        string mark = "(" + obj.Id + BuildFlagLetters(reg, obj) + ")";
         string html = "<span style='color:gray'>" + System.Net.WebUtility.HtmlEncode(mark) + "</span>";
         return styled + PennMUSH.Core.Protocol.WebSocketMarkup.EncodeHtml(html, mark);
     }
@@ -455,25 +458,7 @@ public static class DbFunctions
 
         string[] ufunArgs = args.Length > 1 ? args[1..] : Array.Empty<string>();
 
-        if (reg.Evaluator != null)
-        {
-            var childCtx = ctx.CreateChildContext(obj.Id, ctx.Executor, ufunArgs);
-            childCtx.CurrentAttribute = $"{obj.Id}/{attrName}";
-            if (!childCtx.PushCall(obj.Id, attrName))
-            {
-                return MushError.RecursionCycleDetected.Text();
-            }
-            try
-            {
-                return reg.Evaluator.Evaluate(attr.Value, childCtx);
-            }
-            finally
-            {
-                childCtx.PopCall(obj.Id, attrName);
-            }
-        }
-
-        return attr.Value;
+        return EvalAttributeWithCycleGuard(reg, ctx, obj.Id, attrName, attr.Value, ufunArgs);
     }
 
     public static string HasFlagFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)
@@ -540,17 +525,33 @@ public static class DbFunctions
         {
             var target = ResolveObj(reg, ctx, raw[..slash].Trim());
             if (target == null) return MushError.NoMatch.Text();
-            var attr = target.GetAttribute(raw[(slash + 1)..].Trim(), reg.Database);
+            var attr = target.GetAttributeWithSource(raw[(slash + 1)..].Trim(), reg.Database, out var attrSource);
             if (attr == null) return MushError.NoMatch.Text();
+            // An attribute's flag letters are information about the attribute
+            // itself: only a looker who may read it may see them (this branch
+            // previously had no permission check at all).
+            var attrLooker = reg.Database.GetObject(ctx.Executor);
+            if (attrLooker != null && !AttributePermissions.CanRead(attrLooker, target, attr, attrSource))
+                return string.Empty;
             return PennMUSH.Core.Commands.Handlers.ExamineCommandHandler.AttrFlagLetters(attr);
         }
 
         var obj = ResolveObj(reg, ctx, raw);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return string.Empty;
 
+        return BuildFlagLetters(reg, obj);
+    }
+
+    // Flag letters for an object: the type letter first, then every visible
+    // flag's letter in sorted display-name order. Ungated, so internal callers
+    // that already applied their own viewpoint checks (e.g. displayname) can
+    // reuse it without tripping the FLAGS() permission gate.
+    private static string BuildFlagLetters(FunctionRegistry reg, MUSHObject obj)
+    {
         var sb = new StringBuilder();
-        // Type letter first
         sb.Append(obj.Type switch
         {
             ObjectType.Player => 'P',
@@ -577,6 +578,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return string.Empty;
 
         return string.Join(" ", VisibleFlagNames(reg, obj).OrderBy(f => f));
     }
@@ -587,6 +590,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return string.Empty;
 
         return string.Join(" ", obj.Powers.OrderBy(p => p));
     }
@@ -597,6 +602,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj) && looker.Location != obj.Id && ctx.Enactor != obj.Id)
+            return MushError.Nothing.Text();
 
         return obj.Contents.ToString();
     }
@@ -607,6 +614,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj) && looker.Location != obj.Id && ctx.Enactor != obj.Id)
+            return MushError.Nothing.Text();
 
         return string.Join(" ", reg.Database.GetExits(obj.Id).Select(e => e.Id.ToString()));
     }
@@ -617,6 +626,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return MushError.Nothing.Text();
 
         return obj.Parent.ToString();
     }
@@ -627,6 +638,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return MushError.Nothing.Text();
 
         return string.Join(" ", obj.Parents.Select(p => p.ToString()));
     }
@@ -636,6 +649,9 @@ public static class DbFunctions
         if (args.Length == 0 || reg.Database == null) return MushError.NoMatch.Text();
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
+        var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return MushError.Nothing.Text();
 
         MUSHObject subject = obj;
         if (obj.Type == ObjectType.Exit)
@@ -662,6 +678,8 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (looker != null && !AttributePermissions.CanExamine(looker, obj))
+            return MushError.Nothing.Text();
 
         return string.Join(" ", obj.Zones.Select(z => z.ToString()));
     }
@@ -711,6 +729,7 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (!AttributePermissions.CanLocate(looker, obj)) return MushError.Nothing.Text();
 
         int levels = 1;
         if (args.Length > 1 && int.TryParse(args[1].Trim(), out int lvl) && lvl > 0)
@@ -733,6 +752,7 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (!AttributePermissions.CanLocate(looker, obj)) return MushError.Nothing.Text();
 
         var curr = obj;
         var seen = new HashSet<Dbref>();
@@ -769,6 +789,7 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (!AttributePermissions.CanLocate(looker, obj)) return MushError.Nothing.Text();
 
         Dbref loc;
         if (obj.Type == ObjectType.Exit)
@@ -788,6 +809,7 @@ public static class DbFunctions
         var obj = ResolveObj(reg, ctx, args[0]);
         if (obj == null) return MushError.NoMatch.Text();
         var looker = reg.Database.GetObject(ctx.Executor);
+        if (!AttributePermissions.CanLocate(looker, obj)) return MushError.Nothing.Text();
 
         return obj.Home.IsValid ? obj.Home.ToString() : "#0";
     }
@@ -903,6 +925,30 @@ public static class DbFunctions
         return eval(args[^1]);
     }
 
+    // Evaluates an attribute value in a child context with the same
+    // recursion-cycle protection Ufun uses: the (object, attribute) pair is
+    // pushed on the call trail, and re-entering it yields a cycle error instead
+    // of unbounded recursion. Returns the raw value when no evaluator is wired.
+    private static string EvalAttributeWithCycleGuard(
+        FunctionRegistry reg, EvaluationContext ctx,
+        Dbref owner, string attrName, string attrValue, string[] childArgs)
+    {
+        if (reg.Evaluator == null) return attrValue;
+        var childCtx = ctx.CreateChildContext(owner, ctx.Executor, childArgs);
+        // Percent substitutions like %= expand to the attribute being evaluated.
+        childCtx.CurrentAttribute = $"{owner}/{attrName}";
+        if (!childCtx.PushCall(owner, attrName))
+            return MushError.RecursionCycleDetected.Text();
+        try
+        {
+            return reg.Evaluator.Evaluate(attrValue, childCtx);
+        }
+        finally
+        {
+            childCtx.PopCall(owner, attrName);
+        }
+    }
+
     public static string EDefaultFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)
     {
         if (args.Length < 2) return MushError.TooFewArguments.Text();
@@ -913,9 +959,7 @@ public static class DbFunctions
         if (obj != null && attr != null)
         {
             if (IsBlockedBySaferUfun(reg, ctx, obj, attr)) return MushError.PermissionDenied.Text();
-            if (reg.Evaluator == null) return attr.Value;
-            var childCtx = ctx.CreateChildContext(obj.Id, ctx.Executor, Array.Empty<string>());
-            return reg.Evaluator.Evaluate(attr.Value, childCtx);
+            return EvalAttributeWithCycleGuard(reg, ctx, obj.Id, attr.Name, attr.Value, Array.Empty<string>());
         }
 
         return eval(args[1]);
@@ -937,8 +981,7 @@ public static class DbFunctions
         if (attr == null) return string.Empty;
         if (IsBlockedBySaferUfun(reg, ctx, obj, attr)) return MushError.PermissionDenied.Text();
 
-        var childCtx = ctx.CreateChildContext(obj.Id, ctx.Executor, Array.Empty<string>());
-        return reg.Evaluator.Evaluate(attr.Value, childCtx);
+        return EvalAttributeWithCycleGuard(reg, ctx, obj.Id, attrName, attr.Value, Array.Empty<string>());
     }
 
     private static bool IsBlockedBySaferUfun(FunctionRegistry reg, EvaluationContext ctx, MUSHObject obj, AttributeEntry attr)
@@ -2428,9 +2471,7 @@ public static class DbFunctions
         var (obj, attr) = ResolveObjAttr(reg, ctx, args[0]);
         if (obj == null || attr == null) return string.Empty;
         if (IsBlockedBySaferUfun(reg, ctx, obj, attr)) return MushError.PermissionDenied.Text();
-        if (reg.Evaluator == null) return attr.Value;
-        var childCtx = ctx.CreateChildContext(obj.Id, ctx.Executor, Array.Empty<string>());
-        return reg.Evaluator.Evaluate(attr.Value, childCtx);
+        return EvalAttributeWithCycleGuard(reg, ctx, obj.Id, attr.Name, attr.Value, Array.Empty<string>());
     }
 
     public static string ZFunFunc(FunctionRegistry reg, EvaluationContext ctx, string[] args)

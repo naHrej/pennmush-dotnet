@@ -12,8 +12,6 @@ using PennMUSH.Core.Queue;
 
 public static class StringFunctions
 {
-    private static readonly Random _random = new();
-
     public static void Register(FunctionRegistry registry)
     {
         registry.Register("CAT", Cat);
@@ -434,7 +432,7 @@ public static class StringFunctions
         char[] chars = args[0].ToCharArray();
         for (int i = chars.Length - 1; i > 0; i--)
         {
-            int j = _random.Next(i + 1);
+            int j = Random.Shared.Next(i + 1);
             (chars[i], chars[j]) = (chars[j], chars[i]);
         }
         return new string(chars);
@@ -1199,7 +1197,12 @@ public static class StringFunctions
         {
             ("one", "first"), ("two", "second"), ("three", "third"), ("four", "fourth"),
             ("five", "fifth"), ("six", "sixth"), ("seven", "seventh"), ("eight", "eighth"),
-            ("nine", "ninth"), ("twelve", "twelfth")
+            ("nine", "ninth"), ("twelve", "twelfth"),
+            // Tens: explicit so ORDINAL(20..90) never depends on the generic 'y' fallback.
+            // Compound forms (e.g. "twenty-one") still resolve via the units entries above,
+            // which are checked first.
+            ("twenty", "twentieth"), ("thirty", "thirtieth"), ("forty", "fortieth"), ("fifty", "fiftieth"),
+            ("sixty", "sixtieth"), ("seventy", "seventieth"), ("eighty", "eightieth"), ("ninety", "ninetieth")
         };
 
         foreach (var (suf, rep) in irregular)
